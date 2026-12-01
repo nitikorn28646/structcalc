@@ -94,13 +94,13 @@ export function FootingTypes({ frame, set, res, project = {} }) {
   };
   const [cage3, setCage3] = useState(null), [dxfMsg, setDxfMsg] = useState("");
   // automatic pile-cap types (engine/pileTypes.js): the engineer types the number of types; piles chosen from the ticked sizes
-  const [pk, setPk] = useState(""), [pPiles, setPPiles] = useState(PILE_AUTO), [pMsg, setPMsg] = useState(null), [scan, setScan] = useState(null);
+  const [pk, setPk] = useState(""), [pStd, setPStd] = useState(true), [pPiles, setPPiles] = useState(PILE_AUTO), [pMsg, setPMsg] = useState(null), [scan, setScan] = useState(null);
   const applyGen = (g) => { const a = applyPileTypes(frame, g); set("footTypes", a.footTypes); set("footPick", a.footPick);
-    setPMsg({ ok: g.ok, text: `${g.types.length} type · เข็มรวม ${g.piles} ต้น · ประมาณ ฿${Math.round(g.cost).toLocaleString()}${g.fails.length ? ` · หาไม่ได้: เสา ${g.fails.join(", ")}` : ""}` }); };
+    setPMsg({ ok: g.ok, text: `${g.types.length} type${g.nStd ? ` (มาตรฐาน ${g.types.filter((t) => t.std).length})` : ""} · เข็มรวม ${g.piles} ต้น · ประมาณ ฿${Math.round(g.cost).toLocaleString()}${g.fails.length ? ` · หาไม่ได้: เสา ${g.fails.join(", ")}` : ""}` }); };
   const genPile = () => { const k = Number(pk); if (!(k >= 1)) { setPMsg({ ok: false, text: "ใส่จำนวน type ก่อน" }); return; }
-    setPMsg({ ok: true, text: "กำลังคำนวณ…" }); setTimeout(() => { const g = generatePileTypes(frame, res, k, pPiles); if (g.error) setPMsg({ ok: false, text: g.error }); else applyGen(g); }, 30); };
+    setPMsg({ ok: true, text: "กำลังคำนวณ…" }); setTimeout(() => { const g = generatePileTypes(frame, res, k, pPiles, { std: pStd }); if (g.error) setPMsg({ ok: false, text: g.error }); else applyGen(g); }, 30); };
   const scanPile = () => { const rows = []; setScan({ rows, busy: true });
-    const step = (k) => { const g = generatePileTypes(frame, res, k, pPiles); if (!g.error) rows.push(g); if (k < 6 && !g.error) setTimeout(() => step(k + 1), 30); else { const min = Math.min(...rows.map((r) => r.cost)), rec = rows.filter((r) => r.ok && r.cost <= min * 1.03).sort((a, b) => a.types.length - b.types.length)[0]; setScan({ rows: [...rows], busy: false, rec }); } };
+    const step = (k) => { const g = generatePileTypes(frame, res, k, pPiles, { std: pStd }); if (!g.error) rows.push(g); if (k < 6 && !g.error) setTimeout(() => step(k + 1), 30); else { const min = Math.min(...rows.map((r) => r.cost)), rec = rows.filter((r) => r.ok && r.cost <= min * 1.03).sort((a, b) => a.types.length - b.types.length)[0]; setScan({ rows: [...rows], busy: false, rec }); } };
     setTimeout(() => step(1), 30); };
   return (
     <div className="max-w-[1500px] space-y-5 text-[12px]">
@@ -133,7 +133,7 @@ export function FootingTypes({ frame, set, res, project = {} }) {
           <span className="text-[11px] text-gray-400">ค่าเดียวกับขั้น 6 · ฐานตรวจแรงดันดิน / แรงต่อเข็มด้วย P + Mx + My ทั้งสองแกน และทุกชุดผสมแรงด้านข้างเมื่อเปิดใช้{frame.analysis === "continuous" ? " · ต้องใช้แรงออกแบบแบบค่ามากสุด (โครง 3 มิติ) ในขั้น 7 จึงมีโมเมนต์" : ""}</span>
         </div>
         <p className="mb-1 text-sm font-semibold text-gray-800">1 · Type ฐานรากเสาเข็ม</p>
-        <table className="w-full"><thead><tr>{["ชื่อ", "เข็ม (ต้น)", "ขนาดเข็ม", "หนาฐาน t (ม.)", "ลึก Df (ม.)", "ระยะเข็ม (× ขนาดเข็ม)", "กว้างฐาน (ม.) 1–2 ต้น", "ยาวฐาน (ม.) 1–2 ต้น", "เหล็กแนวยาว", "จำนวน (เส้น)", "@ (ม.)", "เหล็กแนวสั้น", "จำนวน (เส้น)", "@ (ม.)", "ใช้", ""].map((h, i) => <th key={i} className={th}>{h}</th>)}</tr></thead>
+        <table className="w-full"><thead><tr>{["ชื่อ", "เข็ม (ต้น)", "ขนาดเข็ม", "หนาฐาน t (ม.)", "ลึก Df (ม.)", "ระยะเข็ม (× ขนาดเข็ม)", "กว้างฐาน (ม.) 1–2 ต้น", "ยาวฐาน (ม.) 1–2 ต้น", "ตะกร้อ (1 ต้น)", "เหล็กแนวยาว", "จำนวน (เส้น)", "@ (ม.)", "เหล็กแนวสั้น", "จำนวน (เส้น)", "@ (ม.)", "ใช้", ""].map((h, i) => <th key={i} className={th}>{h}</th>)}</tr></thead>
           <tbody>{pileRows.map(([t, i]) => <tr key={i} className="border-t border-gray-100">
             <td className={td}><input value={t.name} onChange={(e) => put(i, "name", e.target.value)} className={`${box} w-14`} />{t.autoPile && <span title="สร้างอัตโนมัติ — กดสร้างใหม่จะถูกแทน (แก้ช่องใดก็ได้)" className="ml-1 text-[10px] text-brand-500">อัตโนมัติ</span>}</td>
             <td className={td}><select value={t.n} onChange={(e) => put(i, "n", Number(e.target.value))} className={box}>{[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => <option key={n} value={n}>{n}</option>)}</select></td>
@@ -143,6 +143,7 @@ export function FootingTypes({ frame, set, res, project = {} }) {
             <td className={td}><Num v={t.k ?? 3} on={(v) => put(i, "k", v)} step="0.5" w="w-14" /></td>
             <td className={td}>{t.n <= 2 ? <Num v={t.w ?? 0} on={(v) => put(i, "w", v)} step="0.1" w="w-14" /> : <span className="text-gray-400">ตามระยะเข็ม</span>}</td>
             <td className={td} title="0 = จากระยะเข็ม + ระยะขอบ · ใส่ค่าน้อยกว่าที่ระยะขอบต้องการ โปรแกรมใช้ค่าขั้นต่ำ">{t.n === 2 ? <Num v={t.len ?? 0} on={(v) => put(i, "len", v)} step="0.1" w="w-14" /> : t.n === 1 ? <span className="text-gray-400">= กว้าง</span> : <span className="text-gray-400">ตามระยะเข็ม</span>}</td>
+            <td className={td} title="คว่ำ = มีเหล็กบนเท่ากับเหล็กล่าง (งอลง) · หงาย = เหล็กล่างอย่างเดียว — เป็นรายละเอียดในแบบ ไม่นับในการตรวจ">{t.n === 1 ? <select value={t.cap ?? "down"} onChange={(e) => put(i, "cap", e.target.value)} className={box}><option value="down">คว่ำ</option><option value="up">หงาย</option></select> : <span className="text-gray-400">-</span>}</td>
             {barCells(t, i)}
           </tr>)}</tbody></table>
         <button onClick={add} className="mt-1 flex items-center gap-1 text-[12px] font-medium text-brand-500"><Plus className="h-3.5 w-3.5" />เพิ่ม type ฐานราก</button>
@@ -152,6 +153,7 @@ export function FootingTypes({ frame, set, res, project = {} }) {
             <span className="text-gray-500">จำนวน</span><input type="number" min="1" step="1" value={pk} placeholder="—" onChange={(e) => setPk(e.target.value)} className={`${box} w-14`} /><span className="text-gray-500">type</span>
             <span className="ml-2 text-gray-500">เข็ม</span>{["S-18", "S-22", "S-26", "I-18", "I-22", "I-26"].map((p) => (
               <label key={p} className="flex items-center gap-1"><input type="checkbox" checked={pPiles.includes(p)} onChange={(e) => setPPiles(e.target.checked ? [...pPiles, p] : pPiles.filter((x) => x !== p))} />{p}<span className="text-[10px] text-gray-400">{fmt(safe(p) / 1000, 0)} ต.</span></label>))}
+            <label className="ml-2 flex items-center gap-1" title="F1 1×S-18 0.50 · F2 1×S-22 0.50 · F3 1×S-26 0.70 · F4 2×S-18 1.40×0.70 (หนา 0.50) — ลองก่อน ไม่ผ่านจึงสร้าง type ใหม่"><input type="checkbox" checked={pStd} onChange={(e) => setPStd(e.target.checked)} />ใช้ type มาตรฐาน F1–F4 ก่อน</label>
             <button disabled={!pPiles.length} onClick={genPile} className="rounded-md bg-brand-500 px-2.5 py-1 text-[12px] font-medium text-[#fff] disabled:opacity-40">สร้าง / จัดใหม่</button>
             <button disabled={!pPiles.length || scan?.busy} onClick={scanPile} className="rounded-md px-2.5 py-1 text-[12px] font-medium text-brand-600 ring-1 ring-brand-300 hover:bg-brand-50 disabled:opacity-40">{scan?.busy ? `กำลังเทียบ… (${scan.rows.length}/6)` : "เทียบจำนวน type (1–6)"}</button>
             {pMsg && <span className={`text-[11px] ${pMsg.ok ? "text-gray-600" : "text-red-600"}`}>{pMsg.text}</span>}

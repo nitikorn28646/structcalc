@@ -31,7 +31,7 @@ for (const file of [...files, "weak-soil"]) {
     const yb = items.filter((p) => p.t === "poly" && p.layer === "C-BAR-EXTRA" && p.pts.length === 2).length;
     ok(`${tag} ${g.mark}: plan bars = nLong ${f.r.nLong} / nShort ${f.r.nShort}`, xb === f.r.nLong && yb === f.r.nShort, `${xb} / ${yb}`);
     const dots = items.filter((p) => p.t === "disk" && p.layer === "C-BAR-EXTRA").length;
-    ok(`${tag} ${g.mark}: section shows every Y bar as a dot`, dots === f.r.nShort, `${dots}`);
+    ok(`${tag} ${g.mark}: section shows every Y bar as a dot`, dots === f.r.nShort * (f.inp?.capTop ? 2 : 1), `${dots}`); // คว่ำ (1-pile basket): the top layer shows them again
     const txt = items.filter((p) => p.t === "text").map((p) => p.s).join(" | "), num = (s) => (/^(\d+)-/.exec(s ?? "") ?? [])[1];
     ok(`${tag} ${g.mark}: bar texts from the design`, txt.includes(`${num(f.r.longText)}-${f.inp.longBar}`) && txt.includes(`${num(f.r.shortText)}-${f.inp.shortBar}`));
     const wTxt = items.filter((p) => p.t === "dim").map((p) => dimText(p));

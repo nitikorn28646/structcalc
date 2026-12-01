@@ -2,7 +2,7 @@
 // (independent: Ptmax vs the safe load table), piles from the asked list, more types never dearer than one type, hand-made types and their
 // columns untouched, old auto types replaced. usage: node cli/piletypes-check.mjs
 import { analyzeFrame, PILE_SAFE } from "../web/engine/frame.js";
-import { generatePileTypes, applyPileTypes, pileTargets } from "../web/engine/pileTypes.js";
+import { generatePileTypes, applyPileTypes, pileTargets, STD_PILE_TYPES } from "../web/engine/pileTypes.js";
 import fs from "node:fs";
 
 let n = 0, bad = 0;
@@ -28,6 +28,14 @@ for (const p of projects) {
     ok(`${p} k=${k}: running again replaces the auto types`, fr3.footTypes.filter((t) => t.autoPile).length === g2.types.length && fr3.footTypes.length === (fr.footTypes ?? []).filter((t) => !t.autoPile).length + g2.types.length);
   }
   if (costs[1] && costs[3]) ok(`${p}: 3 types not dearer than 1`, costs[3] <= costs[1] + 1e-6, `${Math.round(costs[3])} ≤ ${Math.round(costs[1])}`);
+  // standards F1–F4 first (user 2026-12-01): k 3 uses at least one, with the standard names; off → none; 1-pile caps คว่ำ by default
+  { const g = generatePileTypes(fr, res, 3), g0 = generatePileTypes(fr, res, 3, undefined, { std: false }), a = applyPileTypes(fr, g), r3 = analyzeFrame({ ...fr, ...a });
+    const stdT = a.footTypes.filter((t) => t.std);
+    ok(`${p}: standard types tried first (names kept)`, stdT.length > 0 && stdT.every((t) => STD_PILE_TYPES.some((s) => s.name === t.name && s.pile === t.pile && s.w === t.w)) && !g0.types.some((t) => t.std), stdT.map((t) => t.name).join(", "));
+    const one = r3.footings.filter((f) => f.n === 1 && f.inp);
+    ok(`${p}: 1-pile caps คว่ำ by default (top bars drawn)`, one.length > 0 && one.every((f) => f.inp.capTop === true));
+    const up = analyzeFrame({ ...fr, ...a, footTypes: a.footTypes.map((t) => (t.n === 1 ? { ...t, cap: "up" } : t)) });
+    ok(`${p}: หงาย → no top bars, same check result`, up.footings.filter((f) => f.n === 1 && f.inp).every((f) => !f.inp.capTop) && up.footings.every((f, i) => f.ok === r3.footings[i].ok)); }
   // a hand-made type locked to one column stays, that column is left out
   const st = pileTargets(fr, res)[0].f.stack, hand = { name: "FX", n: 2, pile: "I-22", t: 0.5, Df: 1.2, k: 3, w: 0, bar: "DB 16", s: 0.15, barS: "DB 16", sS: 0.15 };
   const frH = { ...fr, footTypes: [...(fr.footTypes ?? []), hand], footPick: { ...(fr.footPick ?? {}), [st]: (fr.footTypes ?? []).length } }, rH = analyzeFrame(frH);

@@ -65,7 +65,7 @@ const capOk = (r, n) => r.pileOk && r.dOk && r.vOk && r.vpOk && r.vppOk && r.AsO
 // typical safe loads per pile (kg) — the default of every project (user standard 2026-11-04: I-18 = 18 t, I-22 = 22 t, I-26 = 26 t; the
 // rest are starting values); the engineer enters the values of the pile maker / load test (frame.pileLoads)
 export const PILE_SAFE = { "I-18": 18000, "I-22": 22000, "I-26": 26000, "I-30": 45000, "I-35": 55000, "I-40": 70000, "S-16": 14000, "S-18": 18000,
-  "S-22": 25000, "S-26": 35000, "S-30": 45000, "S-35": 60000, "S-40": 80000, "SO-40": 70000, "SO-525": 120000, "HP-15": 12000,
+  "S-22": 22000, "S-26": 26000, "S-30": 45000, "S-35": 60000, "S-40": 80000, "SO-40": 70000, "SO-525": 120000, "HP-15": 12000,
   "Ø0.35": 30000, "Ø0.40": 40000, "Ø0.50": 60000, "Ø0.60": 85000, "Ø0.80": 150000, "Ø1.00": 230000 };
 // footing type (step 8, like the drawings' F1, F2…): { name, n piles, pile, t cap (m), Df (m), k pile spacing (× pile width), w cap width
 // (m, 1–2 piles; 0 = smallest), bar / s long bars, barS / sS short bars }. fo.fixed = the type picked for this column; fo.types = auto
@@ -159,7 +159,9 @@ export function designFooting(P, pier, mat, fo = DEFAULT_FOOTING, Mx = 0, My = 0
     const { n, pile, s: bs, w: capWidth, bar } = tt, b = PILES[pile]?.b ?? Number(String(pile).split("-")[1]) / 100, s = Math.max(0.6, (tt.k ?? fo.spacing) * b);
     const inp = { fcPrime: mat.fcFoot ?? mat.fcPrime, F: mat.F ?? 0.45, capFc: mat.capFc, Es: mat.Es, fy: fo.fy, cover: mat.coverFoot ?? fo.cover, t: tt.t ?? fo.t, Df: Math.max(tt.Df ?? fo.Df, tt.t ?? fo.t), P, Mx, My, gamma: 1800, pier: "rect",
       bx: pier.Bx / 100, by: pier.By / 100, longBar: bar, shortBar: tt.barS ?? fo.bar, sLong: bs > 0.03 ? bs : 0.15, sShort: tt.sS > 0.03 ? tt.sS : bs > 0.03 ? bs : 0.15, dowelBar: pier.mainBar ?? "DB 12", dowelN: pier.n ?? 4, n, pile,
-      pileL: tt.L ?? fo.pileL, fcPile: fo.fcPile, Ptest: safe(pile), sx: s, sy: s, capWidth, capLength: n <= 2 ? tt.len ?? 0 : 0 };
+      pileL: tt.L ?? fo.pileL, fcPile: fo.fcPile, Ptest: safe(pile), sx: s, sy: s, capWidth, capLength: n <= 2 ? tt.len ?? 0 : 0,
+      // one-pile cap: basket คว่ำ (default, user 2026-12-01: top bars = bottom bars, bent down) or หงาย (bottom only) — detailing, not in the checks
+      capTop: n === 1 && (tt.cap ?? "down") === "down" };
     try {
       // bars given as a count (schedule "5-DB 12"): spacing from the cap width — the engine counts floor((B − 2c)/s + 1) on 1–2 pile caps, floor(B/s + 1) otherwise
       if (tt.nb > 1 || tt.nbS > 1) {
@@ -220,7 +222,7 @@ export function capSearch(frame, dems0, cur) {
   const dems = [...dems0].sort((a, b) => b.P - a.P);
   const runD = (tt, dm) => { try { return designFooting(Math.max(dm.P, 1), dm.lv, mat, { ...fo, fixed: tt }, dm.Mx ?? 0, dm.My ?? 0); } catch { return null; } };
   const kg = (bar, n, L) => ((BARS[bar]?.A ?? 0) * n * L * 7850) / 1e4;
-  const pile = cur.pile, pb = PILES[pile]?.b ?? 0.18, cost = (d) => d.r.Bx * d.r.By * (d.inp?.t ?? 0.4) * 2500 + (kg(d.inp.longBar, d.r.nLong ?? 0, d.r.Bx) + kg(d.inp.shortBar, d.r.nShort ?? 0, d.r.By)) * 28 + (d.n ?? 0) * 3000 * (pb / 0.18) ** 2;
+  const pile = cur.pile, pb = PILES[pile]?.b ?? 0.18, cost = (d) => d.r.Bx * d.r.By * (d.inp?.t ?? 0.4) * 2500 + (kg(d.inp.longBar, d.r.nLong ?? 0, d.r.Bx) + kg(d.inp.shortBar, d.r.nShort ?? 0, d.r.By)) * 28 * (d.inp?.capTop ? 2 : 1) + (d.n ?? 0) * 3000 * (pb / 0.18) ** 2;
   const Df = cur.Df ?? 1.2, k = cur.k ?? 3, n0 = Math.max(1, cur.n ?? 1);
   const bars = ["DB 12", "DB 16", "DB 20"].flatMap((bar) => [0.2, 0.175, 0.15, 0.125, 0.1].map((s) => ({ bar, s, w: (BARS[bar]?.A ?? 1) / s }))).sort((a, b) => a.w - b.w);
   const combos = bars.flatMap((L) => bars.map((S) => ({ L, S, w: L.w + S.w }))).sort((a, b) => a.w - b.w);

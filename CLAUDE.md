@@ -965,3 +965,11 @@ pile ticks (S-18/22/26 ticked, I-18/22/26 optional), "สร้าง / จั�
 piles, cost, pass, "แนะนำ" = all pass + fewest types within 3 % of the cheapest, "ใช้ชุดนี้"); type rows tagged "อัตโนมัติ". cli/piletypes-check.mjs 25/25
 (in the gate): every grouped column passes with its type in a fresh analysis, Ptmax ≤ safe × limit, piles from the list, k 3 ≤ k 1 cost, re-run
 replaces, hand-made type kept. Yasothon k 3: 1×S-26 / 1×S-22 / 1×S-18 ฿74k (k 1 ฿99k); _big k 3: 60 piles ฿253k (k 1: 120 piles ฿415k).
+PILE STANDARDS (2026-12-01, user's new_block.dxf EN-13/14 "เอา 4 ไทป์นี้เป็นสแตนดาร์ดก่อน"): PILE_SAFE S-22 22 t, S-26 26 t (user's drawing; were 25 / 35).
+pileTypes.js STD_PILE_TYPES F1 1×S-18 0.50×0.50×0.50 5+5 DB12 · F2 1×S-22 same · F3 1×S-26 0.70 8+8 DB12 · F4 2×S-18 @0.70 1.40×0.70×0.50 5 DB16 long /
+9 DB12 short — used ONLY by the auto generator (user: not in new projects): per group the cheapest standard passing every column (bearing reported, 1-pile
+anchorage rule as before), else a new type; standard names kept when free (applyPileTypes), checkbox "ใช้ type มาตรฐาน F1–F4 ก่อน" (default on).
+F4 as drawn FAILS the frozen pileCap anchorage check in the short direction (DB12 straight needs 20.4 cm, (0.70 − 0.35)/2 − 7.5 = 10 cm) → the generator
+skips it and makes a wider 2-pile type (told the user; not changed). One-pile caps: type field cap "down" (คว่ำ, default) | "up" (หงาย) →
+designFooting inp.capTop → footingDetail draws the top layer (= bottom bars mirrored, hooks down, ring under it, leader "บน (ตะกร้อคว่ำ)…"), schedule
+"+ บนเท่ากัน (คว่ำ)", capSearch cost counts it; checks unchanged. Type table column "ตะกร้อ (1 ต้น)". piletypes-check 31/31, footingdxf-check 300.

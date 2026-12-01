@@ -134,8 +134,11 @@ export function footingDetailModel(f, o = {}) {
   const yBL = yb + c + dL / 2, hk = Math.min(Math.max(12 * dL, 0.15), t - c - 0.06), yBS = yb + c + dL + dS / 2;
   bar([[X0 + c, yBL + hk], [X0 + c, yBL], [X1 - c, yBL], [X1 - c, yBL + hk]], dL);
   for (const x of xS) disk(x, yBS, dS / 2, "C-BAR-EXTRA");
+  // one-pile cap คว่ำ (inp.capTop, user 2026-12-01): the basket's top layer = the bottom bars mirrored, hooks down; the ring sits under it
+  const capTop = !!inp.capTop, yTL = yt - c - dL / 2, yTS = yt - c - dL - dS / 2;
+  if (capTop) { bar([[X0 + c, yTL - hk], [X0 + c, yTL], [X1 - c, yTL], [X1 - c, yTL - hk]], dL); for (const x of xS) disk(x, yTS, dS / 2, "C-BAR-EXTRA"); }
   // perimeter tie near the top (seen as a line, cut legs as dots)
-  const yR = yt - 0.05; bar([[X0 + ri, yR], [X1 - ri, yR]], dr, "C-STIRRUP"); disk(X0 + ri, yR, dr / 2, "C-STIRRUP"); disk(X1 - ri, yR, dr / 2, "C-STIRRUP");
+  const yR = capTop ? yTS - dS / 2 - dr / 2 - 0.005 : yt - 0.05; bar([[X0 + ri, yR], [X1 - ri, yR]], dr, "C-STIRRUP"); disk(X0 + ri, yR, dr / 2, "C-STIRRUP"); disk(X1 - ri, yR, dr / 2, "C-STIRRUP");
   // pier bars / dowels down to the mat with the foot bent outwards; ties in the pier and 2 sets in the footing
   const xb = bx / 2 - ccol - dt - ddw / 2, yFoot = yBS + dS / 2 + ddw / 2, foot = Math.max(0.05, Math.min(Math.max(12 * ddw, 0.25), Bx / 2 - c - 0.03 - xb));
   for (const s of [-1, 1]) { bar([[s * (xb + foot), yFoot], [s * xb, yFoot], [s * xb, colTop - 0.02]], ddw); P.at(-1).c = 1; }
@@ -157,6 +160,7 @@ export function footingDetailModel(f, o = {}) {
   // each lower row starts further right → no leader crosses a text
   { const xa = Math.min(X1 - c - 0.06, bx / 2 + 0.07), xc = X1 - c - 0.035, xm = (xa + xc) / 2, near = (x) => xS.reduce((a, v) => (Math.abs(v - x) < Math.abs(a - x) ? v : a), xS[0]);
     const xY = Math.min(xc - 0.01, Math.max(xa + 0.01, near(xm))), row = (i) => yt + 0.1 + i * 0.13;
+    if (capTop) upLeader(X0 + c + 0.03, yTL + dL / 2, row(3), `บน (ตะกร้อคว่ำ) เท่ากับล่างทั้งสองแนว`);
     upLeader(xa, yR, row(2), `1-${barTxt(ring)} มม. รัดรอบ`); upLeader(xY, yBS + dS / 2, row(1), `ล่างแนว Y ${shortText}`); upLeader(xc, yBL + dL / 2, row(0), `ล่างแนว X ${longText}`); }
   // lean concrete / sand named at the right of their layers (as on the sheet)
   for (const [y, ty, s] of [[yb - lean / 2, yb - lean / 2 + 0.035, `คอนกรีตหยาบ หนา ${f2(lean)} ม.`], [yl - sand / 2, yl - sand / 2 - 0.045, `ทรายอัดแน่น หนา ${f2(sand)} ม.`]]) {
@@ -179,7 +183,7 @@ export function footingScheduleRow(f, mark, count) {
   const pile = f.kind === "combined" ? "ฐานร่วม 2 เสา" : f.kind !== "spread" && (f.n ?? 0) > 0 ? `${f.n} × ${f.pile}` : "ฐานแผ่";
   const bt = (s) => barTxt(s ?? "").replace(/@\s*([\d.]+)/, (_, v) => `@ ${f2(v)}`);
   return [mark, String(count), `${f2(r.Bx ?? 0)} × ${f2(r.By ?? 0)} × ${f2(inp.t ?? 0)}`, f2(Math.max(inp.Df ?? 0, inp.t ?? 0)), pile,
-    f.kind === "combined" ? `ล่าง ${bt(r.longText)} · บน ${bt(r.topText)}` : bt(r.longText ?? `${inp.longBar} @${inp.sLong}`), bt(r.shortText ?? `${inp.shortBar} @${inp.sShort}`), `${f2(inp.bx ?? 0)} × ${f2(inp.by ?? 0)}`, `${inp.dowelN ?? "-"}-${barTxt(inp.dowelBar ?? "")}`];
+    f.kind === "combined" ? `ล่าง ${bt(r.longText)} · บน ${bt(r.topText)}` : `${bt(r.longText ?? `${inp.longBar} @${inp.sLong}`)}${inp.capTop ? " + บนเท่ากัน (คว่ำ)" : ""}`, bt(r.shortText ?? `${inp.shortBar} @${inp.sShort}`), `${f2(inp.bx ?? 0)} × ${f2(inp.by ?? 0)}`, `${inp.dowelN ?? "-"}-${barTxt(inp.dowelBar ?? "")}`];
 }
 
 // ---------------------------------------------------------------- combined footing (2026-11-24)
