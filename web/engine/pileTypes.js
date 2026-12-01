@@ -9,12 +9,12 @@ import { PILES } from "./footing.js";
 export const PILE_AUTO = ["S-18", "S-22", "S-26"];
 
 // the engineer's standard pile caps (user 2026-12-01, drawing EN-13 / EN-14 of new_block.dxf): tried first by the generator, a new type only when
-// none of them passes every column of a group. 1-pile caps = basket คว่ำ (top bars = bottom bars). F4: 2 × S-18 at 0.70, 5 DB16 along the length.
+// none of them passes every column of a group. 1-pile caps = basket คว่ำ (top bars = bottom bars). F4: 2 × S-18 at 0.70, 6 DB16 along the length, 11 DB12 across.
 export const STD_PILE_TYPES = [
   { name: "F1", n: 1, pile: "S-18", t: 0.5, Df: 1.2, k: 3, w: 0.5, bar: "DB 12", nb: 5, barS: "DB 12", nbS: 5, cap: "down", std: true },
   { name: "F2", n: 1, pile: "S-22", t: 0.5, Df: 1.2, k: 3, w: 0.5, bar: "DB 12", nb: 5, barS: "DB 12", nbS: 5, cap: "down", std: true },
   { name: "F3", n: 1, pile: "S-26", t: 0.5, Df: 1.2, k: 3, w: 0.7, bar: "DB 12", nb: 8, barS: "DB 12", nbS: 8, cap: "down", std: true },
-  { name: "F4", n: 2, pile: "S-18", t: 0.5, Df: 1.2, k: 0.7 / 0.18, w: 0.7, len: 1.4, bar: "DB 16", nb: 5, barS: "DB 12", nbS: 9, std: true },
+  { name: "F4", n: 2, pile: "S-18", t: 0.5, Df: 1.2, k: 0.7 / 0.18, w: 0.7, len: 1.4, bar: "DB 16", nb: 6, barS: "DB 12", nbS: 11, std: true }, // user 2026-12-01 option ก: 6 DB16 / 11 DB12 (drawing had 5 / 9 = below minimum steel)
 ];
 
 // a standard type for a group: the first (cheapest by piles, then concrete) that passes every column; bearing under the pier is reported, not a

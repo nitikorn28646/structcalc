@@ -977,4 +977,4 @@ PILE-CAP HOOKED ANCHORAGE (2026-12-01, user option 2): frame.js capAnchorage(r, 
 still shows the sheet check): per direction — no pile centre beyond the pier face → no face moment, anchorage not required (ACI 318-11 12.10.2);
 else straight ld (sheet) OR 90° hook ldh = max(0.075·fy·db/√f′c × 0.7 (cover ≥ 6.5), 8db, 15 cm) ≤ available (12.5) → r.ancOk; r.ancOkSheet / r.ancHook
 kept. Clauses UNVERIFIED vs ว.ส.ท. Regress / verify20 identical. F4 then still fails STEEL: long 5 DB16 10.05 < 14/fy·b·d 10.22 cm², short 9 DB12 10.17 <
-0.002·Bx·d 11.68 (ACI 7.12 0.0018·b·h = 12.6) → asked the user (change F4 bars or allow ACI 10.5.3 4/3·As req for the long bars).
+0.002·Bx·d 11.68 (ACI 7.12 0.0018·b·h = 12.6) → user chose ก: STD F4 = 6 DB16 long / 11 DB12 short (passes every check). Yasothon k 3: F4 + F1 standard, 15/15.
