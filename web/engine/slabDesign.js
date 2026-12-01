@@ -1,5 +1,6 @@
 // Slab panels, cantilever slabs and stairs of a floor designed with the diff-tested slab engine (engine/slab.js, WSD).
 // Edge continuity: an edge shared with another slab panel is continuous. PS (precast) and GS (on ground) are not designed here.
+import { designMat, esFor } from "./lawMat.js";
 import { cantilever, oneWay, stair, twoWay } from "./slab.js";
 import { stairRT } from "./floor.js";
 import { BARS } from "./tables.js";
@@ -20,8 +21,8 @@ function continuous(pn, e, panels) {
   return false;
 }
 
-export function designSlabs(an, floor, mat, sm = {}) {
-  const base = { fcPrime: mat.fcSlab ?? mat.fcPrime, F: mat.F ?? 0.45, capFc: mat.capFc, Es: mat.Es, fy: sm.fy ?? 2400, cover: sm.cover ?? mat.coverSlab ?? 2, unitWeight: 2400 };
+export function designSlabs(an, floor, mat, sm = {}) { mat = designMat(mat);
+  const base = { fcPrime: mat.fcSlab ?? mat.fcPrime, F: mat.F ?? 0.45, capFc: mat.capFc, Es: esFor(mat, "fcSlab"), fy: sm.fy ?? 2400, cover: sm.cover ?? mat.coverSlab ?? 2, unitWeight: 2400 };
   const bar = sm.bar ?? "RB 9", out = [], pbar = (pn) => floor.panels?.[pn.key]?.bar ?? bar; // bar size chosen per panel in step 8
   an.panels.forEach((pn, k) => {
     const name = `P${k + 1}`;
@@ -91,7 +92,7 @@ export function designSlabs(an, floor, mat, sm = {}) {
 // Auto stair sizing (user 2026-11-04): risers / treads from the storey height H and the drawn opening (riser ≤ 0.20, tread ≥ 0.22,
 // 2R + T = 0.60–0.65, run fits the opening; prefers R ≈ 0.175, 2R + T ≈ 0.63), then the thinnest waist slab and the smallest main
 // bar that pass the diff-tested stair design (slab.js). st = the stair, Lr = its span on plan (an.stairs[i].Lr) → { patch, notes }
-export function autoStair(st, H, Lr, mat, sm = {}) {
+export function autoStair(st, H, Lr, mat, sm = {}) { mat = designMat(mat);
   const notes = [], land = st.kind === "landing" ? Math.min(st.landingL ?? 1.2, Lr) : 0, flights = st.kind === "landing" ? 2 : 1, avail = Lr - land;
   let best = null;
   for (let n = Math.ceil(H / 0.2 - 1e-9); n <= Math.ceil(H / 0.15); n++) {
@@ -105,7 +106,7 @@ export function autoStair(st, H, Lr, mat, sm = {}) {
   const patch = {};
   if (best) { patch.riser = +best.R.toFixed(3); patch.tread = best.T; notes.push(`${best.n} ลูกตั้ง × ${best.R.toFixed(3)} ม. · ลูกนอน ${best.T.toFixed(3)} ม. · 2R+T = ${(2 * best.R + best.T).toFixed(3)}`); if (!best.fits) notes.push("ช่องบันไดสั้นกว่าที่ต้องการ — ขยายช่องบันไดหรือเพิ่มชานพัก"); }
   if (st.kind === "side" || st.kind === "cant") { notes.push("บันไดพาดข้าง / ยื่น: ความหนาไม่ได้ออกแบบที่นี่"); return { patch, notes }; }
-  const base = { fcPrime: mat.fcSlab ?? mat.fcPrime, F: mat.F ?? 0.45, capFc: mat.capFc, Es: mat.Es, fy: sm.fy ?? 2400, cover: sm.cover ?? mat.coverSlab ?? 2, unitWeight: 2400 };
+  const base = { fcPrime: mat.fcSlab ?? mat.fcPrime, F: mat.F ?? 0.45, capFc: mat.capFc, Es: esFor(mat, "fcSlab"), fy: sm.fy ?? 2400, cover: sm.cover ?? mat.coverSlab ?? 2, unitWeight: 2400 };
   const bars = [...new Set([st.mainBar ?? "DB 12", "DB 12", "DB 16"])];
   outer: for (const t of [0.1, 0.12, 0.13, 0.15, 0.17, 0.18, 0.2, 0.22, 0.25]) for (const mainBar of bars) {
     try {

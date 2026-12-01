@@ -4,7 +4,8 @@
 import { designSection } from "./beam.js";
 import { solveBeam } from "./contBeam.js";
 import { arcGeom } from "./arc.js";
-import { BARS } from "./tables.js";
+import { BARS, allowableFs } from "./tables.js";
+import { designMat, realFc, esFor } from "./lawMat.js";
 
 export const WALLS = { brick: ["อิฐมอญครึ่งแผ่น", 180], brick2: ["อิฐมอญเต็มแผ่น", 360], block: ["คอนกรีตบล็อก", 120], light: ["อิฐมวลเบา", 90] };
 export const CONC = 2400; // kg/m³
@@ -349,7 +350,7 @@ export function robustSpan(sp, f = ROBUST) {
 // column), the load is on the top and no concentrated load acts within d. d ≈ h − cover − 1.5 cm, measured from the column centre
 // line (the face is c/2 further: conservative). A carried end (beam on a girder) or a point load within d keeps the shear at the
 // support; a span shorter than 2d (deep) keeps its largest shear. range(sp, h, mat) → [a0, a1] or null (use the largest shear)
-export function shearRange(sp, h, mat) {
+export function shearRange(sp, h, mat) { mat = designMat(mat);
   if ((mat.shearAt ?? "d") !== "d" || !sp.endCol) return null;
   // a deep span (clear span < 4h, ACI 318-11 11.7.1 / 10.7.1) keeps the largest shear: the "shear at d" rule does not apply (audit F2,
   // 2026-11-04: a 2.0 m × h 1.0 m span got V = 0 because both d-sections met in the middle)
@@ -374,7 +375,7 @@ export function vAtD(sp, h, mat) {
 
 // WSD checks of one span with one beam type (mid-span sagging + support hogging), like the beam module
 // can the top bars of type t be anchored by a standard 90° hook in the column at a step joint j {along, perp (m)}? (ACI 318-11 12.5.2/12.5.3a)
-export function hookFit(t, mat, j) {
+export function hookFit(t, mat, j) { mat = designMat(mat);
   const bars = [parseBars(t.top), parseBars(t.topX)].filter(Boolean), db = Math.max(0, ...bars.map((b) => BARS[b.bar]?.d ?? 0)); // cm
   if (!(j.along > 0) || !db) return { ok: false, avail: 0, ldh: null, db };
   const fc = mat.fcBeam ?? mat.fcPrime, fy = mat.fy ?? 4000, side = ((j.perp ?? j.along) - t.b) / 2 + (mat.cover ?? 3) / 100 >= 0.065;
@@ -383,7 +384,7 @@ export function hookFit(t, mat, j) {
 }
 // a type with the depth lost at a level step (m): the inscribed rectangle b × (h − cut) used for every check of that span
 export const cutType = (t, cut) => (cut > 0 && t ? { ...t, h: Math.max(0.1, +(t.h - cut).toFixed(4)), hCut: cut } : t);
-export function checkSpan(t, sp, mat) {
+export function checkSpan(t, sp, mat) { mat = designMat(mat);
   // levels (2026-11-20): a step joint at a supported end → that support checked again with h − dz (the bars running through the joint
   // sit at the lower beam's top level); mid-span keeps the full depth (M+ of the cut run set to 0). Both runs must pass.
   // At a column big enough for the higher beam's top bars to be hooked in (ACI 318-11 12.5: ldh = 0.075·fy·db/√f'c ≥ 8db ≥ 15 cm,
@@ -406,7 +407,7 @@ export function checkSpan(t, sp, mat) {
   // load factor 1.5): Tlim = 0.53·√f'c·(b·h)²/(2(b + h)) kg-cm.
   const fcB = mat.fcBeam ?? mat.fcPrime, Tlim = (0.53 * Math.sqrt(fcB) * (t.b * 100 * t.h * 100) ** 2 / (2 * (t.b * 100 + t.h * 100))) / 100;
   const MtAll = sp.Mt ?? 0, MtEq = Math.min(MtAll, sp.MtEq ?? MtAll), MtUse = mat.compatTorsion === false || sp.MtEq === undefined ? MtAll : MtEq + Math.min(MtAll - MtEq, Tlim);
-  const base = { ...mat, fcPrime: mat.fcBeam ?? mat.fcPrime, type: sp.kind, b: t.b, h: t.h, L: sp.len, V: sp.V, Mt: MtUse, stirrup: { bar: t.st, sets: t.stSets ?? 1 } }; // stSets 2 = double stirrups (2 sets, user: RB9 is the largest)
+  const base = { ...mat, fcPrime: mat.fcBeam ?? mat.fcPrime, Es: esFor(mat, "fcBeam"), type: sp.kind, b: t.b, h: t.h, L: sp.len, V: sp.V, Mt: MtUse, stirrup: { bar: t.st, sets: t.stSets ?? 1 } }; // stSets 2 = double stirrups (2 sets, user: RB9 is the largest)
   const out = {};
   try {
     // the frozen sheet (beam.js) reads a layer as main bars + special bars: a layer of extra bars only goes in as its main bars (as before)
@@ -530,6 +531,7 @@ export function widenRange(bm, ln, pt, wd = widensOf(bm)[0]) {
   return [lo, Math.max(lo, hi)];
 }
 export function analyzeFloor(floor, types, mat, extra = [], wallTypes = DEFAULT_WALL_TYPES, downLines = [], minTypes = null, colSize = null) {
+  mat = designMat(mat);
   const warnings = [], cols = floor.columns ?? [];
   // beams inside the storey (beam.lvl = height above the floor below, m — e.g. a stair landing beam at mid level, user 2026-11-04):
   // their own lines, never merged / crossed / resting with the floor beams, no slab panels; supported by this floor's columns
@@ -1045,11 +1047,11 @@ function elementProfiles(res, EI) {
 const faceDepth = (L, cover, ds) => { let A = 0, Ay = 0, y = cover + ds; for (const l of L) { const g = [l.main, l.special].filter(Boolean); if (!g.length) continue;
   const db = Math.max(...g.map((x) => BARS[x.bar]?.d ?? 1.2)); for (const x of g) { const a = (BARS[x.bar]?.A ?? 0) * x.n; A += a; Ay += a * (y + (BARS[x.bar]?.d ?? 1.2) / 2); } y += db + 2.5; }
   return { A, c: A ? Ay / A : cover + ds }; };
-export function bransonSection(t, mat, face) { // face "pos" (tension bottom) | "neg" (tension top)
+export function bransonSection(t, mat, face) { mat = designMat(mat); // face "pos" (tension bottom) | "neg" (tension top)
   const top = parseBars(t.top), bot = parseBars(t.bot), topX = parseBars(t.topX), botX = parseBars(t.botX), cover = mat.cover ?? 3, ds = BARS[t.st]?.d ?? 0.6;
   const T = face === "pos" ? faceDepth(barLayers(t.b, mat, t.st, bot, botX), cover, ds) : faceDepth(barLayers(t.b, mat, t.st, top, topX), cover, ds);
   const C = face === "pos" ? faceDepth(barLayers(t.b, mat, t.st, top), cover, ds) : faceDepth(barLayers(t.b, mat, t.st, bot), cover, ds);
-  const b = t.b * 100, h = t.h * 100, d = h - T.c, dp = C.c, fc = mat.fcBeam ?? mat.fcPrime, Ecc = 15100 * Math.sqrt(fc), n = (mat.Es ?? 2040000) / Ecc;
+  const b = t.b * 100, h = t.h * 100, d = h - T.c, dp = C.c, fc = mat.fcBeam ?? mat.fcPrime, Ecc = 15100 * Math.sqrt(realFc(mat, "fcBeam")), n = (mat.Es ?? 2040000) / Ecc;
   const a2 = b / 2, b2 = n * T.A + (n - 1) * C.A, c2 = -(n * T.A * d + (n - 1) * C.A * dp), kd = (-b2 + Math.sqrt(b2 * b2 - 4 * a2 * c2)) / (2 * a2);
   const Ig = (b * h ** 3) / 12, Icr = (b * kd ** 3) / 3 + n * T.A * (d - kd) ** 2 + (n - 1) * C.A * Math.max(0, kd - dp) ** 2, Mcr = (2.0 * Math.sqrt(fc) * Ig) / (h / 2) / 100;
   return { Ig, Icr, Mcr, d, rhoP: C.A / (b * d), As: T.A, Asp: C.A };
@@ -1064,18 +1066,18 @@ export function spanIe(t, mat, kind, Ma) { const P = bransonSection(t, mat, "pos
 // ---- bar cut-offs (audit F4, user decision 2026-11-04: extend beyond the theoretical cut-off; ACI 318-11 ch. 12 — UNVERIFIED against วสท.) ----
 // ld (12.2.2, deformed bars, ksc): db ≤ 19 mm: 0.15·ψt·ψe·fy/(λ√f′c)·db, larger: 0.19 (clear spacing ≥ db, cover ≥ db, stirrups ≥ minimum);
 // otherwise ×1.5; ψt = 1.3 top bars; ≥ 30 cm (12.2.1). db in cm → ld in m.
-export const devLength = (db, mat, top = false, good = true) => Math.max(0.3, (((db <= 1.9 ? 0.15 : 0.19) * (top ? 1.3 : 1) * (mat.fy ?? 4000)) / Math.sqrt(mat.fcBeam ?? mat.fcPrime)) * db * (good ? 1 : 1.5) / 100);
+export const devLength = (db, mat, top = false, good = true) => (mat = designMat(mat), Math.max(0.3, (((db <= 1.9 ? 0.15 : 0.19) * (top ? 1.3 : 1) * (mat.fy ?? 4000)) / Math.sqrt(mat.fcBeam ?? mat.fcPrime)) * db * (good ? 1 : 1.5) / 100));
 // allowable moment (WSD) of a face's bars: cracked transformed section, As′ with 2n − 1; fc ≤ 0.45f′c (≤ 65), fs ≤ allowable
 function wsdMa(t, mat, tens, comp) {
   const cover = mat.cover ?? 3, ds = BARS[t.st]?.d ?? 0.6, T = faceDepth(barLayers(t.b, mat, t.st, ...tens), cover, ds), C = faceDepth(barLayers(t.b, mat, t.st, ...comp), cover, ds);
   if (!T.A) return 0;
-  const fcp = mat.fcBeam ?? mat.fcPrime, fcA = mat.capFc !== false ? Math.min((mat.F ?? 0.45) * fcp, 65) : (mat.F ?? 0.45) * fcp, fsA = (mat.fy ?? 4000) >= 4000 ? 1700 : (mat.fy ?? 4000) >= 3000 ? 1500 : 1200;
+  const fcp = mat.fcBeam ?? mat.fcPrime, fcA = mat.capFc !== false ? Math.min((mat.F ?? 0.45) * fcp, 65) : (mat.F ?? 0.45) * fcp, fsA = allowableFs(mat.fy ?? 4000, mat.F ?? 0.45) || 1700; // law mode F 0.375 → SD40 1500 (was 1700 fixed)
   const b = t.b * 100, d = t.h * 100 - T.c, dp = C.c, n = (mat.Es ?? 2040000) / (15100 * Math.sqrt(fcp)), a2 = b / 2, b2 = (2 * n - 1) * C.A + n * T.A, c2 = -((2 * n - 1) * C.A * dp + n * T.A * d);
   const kd = (-b2 + Math.sqrt(b2 * b2 - 4 * a2 * c2)) / (2 * a2), I = (b * kd ** 3) / 3 + (2 * n - 1) * C.A * (kd - dp) ** 2 + n * T.A * (d - kd) ** 2;
   return Math.min((fcA * I) / kd, (fsA * I) / (n * (d - kd))) / 100; // kg-m
 }
 // cut-off detail of one span: F = design forces (envelope), ln = its line (continuous envelope curve, scaled up to F), c = its check
-export function cutoffs(sp, ln, t, mat, F, c) {
+export function cutoffs(sp, ln, t, mat, F, c) { mat = designMat(mat);
   if (sp.kind === "cantilever" || !ln?.env) return null;
   const L = sp.len, els = ln.env.env.filter((e) => e.curve.x0 >= sp.x0 - 1e-6 && e.curve.x0 + e.curve.L <= sp.x1 + 1e-6);
   const pts = els.flatMap((e) => e.curve.Mmax.map((m, i) => ({ x: e.curve.x0 - sp.x0 + (e.curve.L * i) / 40, Mp: m, Mn: e.curve.Mmin[i] }))).sort((a, b) => a.x - b.x);
@@ -1117,7 +1119,7 @@ export function cutoffs(sp, ln, t, mat, F, c) {
   return out;
 }
 // Ec (kg/m²) as in the beam module: 4270·w^1.5·√f'c ksc
-const EcOf = (mat) => 2.323 ** 1.5 * 4270 * Math.sqrt(mat.fcBeam ?? mat.fcPrime) * 1e4;
+const EcOf = (mat) => 2.323 ** 1.5 * 4270 * Math.sqrt(realFc(mat, "fcBeam")) * 1e4;
 
 function solveFloor(floor, lines, types, mat, typeOf, warnings, last) {
   const done = new Map(), cols = (floor.columns ?? []).map((p) => ({ p, R: 0, from: [] }));

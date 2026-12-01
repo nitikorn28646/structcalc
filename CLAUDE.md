@@ -978,3 +978,12 @@ still shows the sheet check): per direction — no pile centre beyond the pier f
 else straight ld (sheet) OR 90° hook ldh = max(0.075·fy·db/√f′c × 0.7 (cover ≥ 6.5), 8db, 15 cm) ≤ available (12.5) → r.ancOk; r.ancOkSheet / r.ancHook
 kept. Clauses UNVERIFIED vs ว.ส.ท. Regress / verify20 identical. F4 then still fails STEEL: long 5 DB16 10.05 < 14/fy·b·d 10.22 cm², short 9 DB12 10.17 <
 0.002·Bx·d 11.68 (ACI 7.12 0.0018·b·h = 12.6) → user chose ก: STD F4 = 6 DB16 long / 11 DB12 short (passes every check). Yasothon k 3: F4 + F1 standard, 15/15.
+LAW MODE (2026-12-01, user "ล็อค √f′c ไม่เกิน 173 ด้วย"): mat.law (step 0 "ออกแบบตามกฎกระทรวง (ล็อค)") → engine/lawMat.js designMat(mat): F 0.375, capFc on,
+every f'c (fcPrime/Beam/Col/Slab/Foot) clamped to 65/0.375 = 173.3 for ALL design formulas (fc, √f'c shear / bond / ld / ldh / bearing / punching /
+torsion / Mcr) — applied at the engine entries (analyzeFrame, analyzeFloor, checkSpan, checkEnv, checkColumn, columnLevelCheck, designFooting,
+autoFootingFor, capSearch, designSlabs, autoStair, plantedColumns, levelJoints, depthJoints, combinedFooting, devLength, hookFit, cutoffs,
+bransonSection, shearRange); idempotent (_law). Stiffness keeps the real f'c (realFc: frame3d / floor.js Ec, Branson n) and the frozen engines get
+Es × √(used/real) (esFor) so n = Es/Ec stays the real concrete's (a lower Ec alone raises k → more WSD moment capacity). allowableFs(fy, 0.375)
+already gives SD40 fs 1500 (Excel table); floor.js wsdMa fs now uses allowableFs (was 1700 fixed). Effect (Yasothon): 4 spans lighter types (fs 1500 →
+larger k → less As′; more As), columns 39 → 38/43. Report criteria line + f'c "240 (ใช้คำนวณ 173.3)". Law numbers from memory — UNVERIFIED vs กฎกระทรวง
+2566 text. cli/lawmat-check.mjs 9/9 (in the gate). Off → regress identical, E2E 47/47.

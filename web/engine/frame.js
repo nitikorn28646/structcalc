@@ -1,6 +1,8 @@
 // Multi-storey frame (WSD): floors analysed from the top down; column axial loads accumulate floor by floor (+ self weight);
 // a column with nothing under it becomes a point load on the beams of the floor below. Columns are checked with engine/column.js.
 // frame.floors run bottom up: floor k is a beam level, its columns (length h) stand below it; column type level k is used there.
+import { designMat, esFor } from "./lawMat.js";
+const lawFrame = (fr) => (fr?.mat?.law && !fr.mat._law ? { ...fr, mat: designMat(fr.mat) } : fr);
 import { borePileRebar } from "./borePile.js";
 import { CONC, DEFAULT_WALL_TYPES, DEFAULT_WIDEN_TYPES, analyzeFloor, autoOrder, checkSpan, cutType, cutoffs, robustSpan, faceBars, parseBars, resolveWall, vAtD } from "./floor.js";
 import { BARS, allowableFs } from "./tables.js";
@@ -24,11 +26,11 @@ export const stackKey = (p) => `${p[0].toFixed(2)},${p[1].toFixed(2)}`;
 //  K3 minimum eccentricity e = max(2.5 cm, 0.1·narrow side) applied about EACH axis in turn (two checks, the worse governs)
 //  K5 clear distance between longitudinal bars ≥ max(1.5·db, 4 cm) (ACI 318-11 7.6.3)
 //  K6 tension (P < 0): As·fs ≥ T with fs = allowableFs (the beam table, tables.js); the compression check runs with P = 1 kg for the record
-export function checkColumn(lv, P, L, mat, mom = {}, slender = null) {
+export function checkColumn(lv, P, L, mat, mom = {}, slender = null) { mat = designMat(mat);
   const [nx, ny] = faceBars(lv.n), e = Math.max(2.5, 0.1 * Math.min(lv.Bx, lv.By)); // cm
   const ST = { L: L * 100, bx: lv.Bx, by: lv.By }, BM = { L: 400, b: 20, t: 40 }; // stiffness data only enter frame cases 3–4
   const Pc = Math.max(P, 1), Mx0 = mom.Mx ?? 0, My0 = mom.My ?? 0;
-  const base = { ...mat, fcPrime: mat.fcCol ?? mat.fcPrime, cover: mat.coverCol ?? mat.cover, L, Bx: lv.Bx, By: lv.By, nx, ny, mainBar: lv.mainBar, tieBar: lv.tieBar, tieSets: 1, P: Pc,
+  const base = { ...mat, fcPrime: mat.fcCol ?? mat.fcPrime, Es: esFor(mat, "fcCol"), cover: mat.coverCol ?? mat.cover, L, Bx: lv.Bx, By: lv.By, nx, ny, mainBar: lv.mainBar, tieBar: lv.tieBar, tieSets: 1, P: Pc,
     frameCase: 2, beamTL: BM, beamTR: BM, beamBL: BM, beamBR: BM, colTop: ST, colThis: ST, colThisB: ST, colBot: ST, ...(slender ? { slenderR: { R: slender.R, klr: slender.klr } } : {}) };
   try {
     const one = (Mx, My) => {
@@ -118,7 +120,7 @@ function designSpread(tt, P, pier, mat, fo, Mx, My) {
     const okS = (x) => (x > 0.03 ? x : 0.15); // a spacing typed as 0 / left empty (user 2026-11-04: page crashed) → 0.15
     const tight = (x) => (tt.tAuto ? sk : sk < 1 ? Math.min(okS(x), sk) : okS(x)); // sk 1 = the type's own spacing; auto: sk is the spacing itself
     const sL = tt.nb > 1 ? (By / (tt.nb - 1)) * (1 - 1e-9) : tight(tt.s ?? 0.15), sS = tt.nbS > 1 ? (Bx / (tt.nbS - 1)) * (1 - 1e-9) : tight(tt.sS ?? tt.s ?? 0.15);
-    const inp = { fcPrime: mat.fcFoot ?? mat.fcPrime, F: mat.F ?? 0.45, capFc: mat.capFc, Es: mat.Es, fy: tt.fy ?? fo.fy, cover: mat.coverFoot ?? fo.cover, t, Bx, By, Df, P, Mx, My, qa, gamma,
+    const inp = { fcPrime: mat.fcFoot ?? mat.fcPrime, F: mat.F ?? 0.45, capFc: mat.capFc, Es: esFor(mat, "fcFoot"), fy: tt.fy ?? fo.fy, cover: mat.coverFoot ?? fo.cover, t, Bx, By, Df, P, Mx, My, qa, gamma,
       pier: "rect", bx: pier.Bx / 100, by: pier.By / 100, D: 0.3, longBar: bar, shortBar: barS, sLong: sL, sShort: sS, dowelBar: pier.mainBar ?? "DB 12", dowelN: pier.n ?? 4 };
     try {
       // fo.utilMax: the engineer's limit on soil use (e.g. 0.9 = q ≤ 90 % of qa)
@@ -157,7 +159,7 @@ function designSpread(tt, P, pier, mat, fo, Mx, My) {
   return pick ?? best;
 }
 
-export function designFooting(P, pier, mat, fo = DEFAULT_FOOTING, Mx = 0, My = 0) {
+export function designFooting(P, pier, mat, fo = DEFAULT_FOOTING, Mx = 0, My = 0) { mat = designMat(mat);
   let best = null;
   const safe = (pile) => fo.pileLoads?.[pile] ?? PILE_SAFE[pile] ?? fo.Psafe;
   const T = (n, pile, s, w, bar, extra = {}) => ({ n, pile, s, w, bar, ...extra });
@@ -175,7 +177,7 @@ export function designFooting(P, pier, mat, fo = DEFAULT_FOOTING, Mx = 0, My = 0
       continue;
     }
     const { n, pile, s: bs, w: capWidth, bar } = tt, b = PILES[pile]?.b ?? Number(String(pile).split("-")[1]) / 100, s = Math.max(0.6, (tt.k ?? fo.spacing) * b);
-    const inp = { fcPrime: mat.fcFoot ?? mat.fcPrime, F: mat.F ?? 0.45, capFc: mat.capFc, Es: mat.Es, fy: fo.fy, cover: mat.coverFoot ?? fo.cover, t: tt.t ?? fo.t, Df: Math.max(tt.Df ?? fo.Df, tt.t ?? fo.t), P, Mx, My, gamma: 1800, pier: "rect",
+    const inp = { fcPrime: mat.fcFoot ?? mat.fcPrime, F: mat.F ?? 0.45, capFc: mat.capFc, Es: esFor(mat, "fcFoot"), fy: fo.fy, cover: mat.coverFoot ?? fo.cover, t: tt.t ?? fo.t, Df: Math.max(tt.Df ?? fo.Df, tt.t ?? fo.t), P, Mx, My, gamma: 1800, pier: "rect",
       bx: pier.Bx / 100, by: pier.By / 100, longBar: bar, shortBar: tt.barS ?? fo.bar, sLong: bs > 0.03 ? bs : 0.15, sShort: tt.sS > 0.03 ? tt.sS : bs > 0.03 ? bs : 0.15, dowelBar: pier.mainBar ?? "DB 12", dowelN: pier.n ?? 4, n, pile,
       pileL: tt.L ?? fo.pileL, fcPile: fo.fcPile, Ptest: safe(pile), sx: s, sy: s, capWidth, capLength: n <= 2 ? tt.len ?? 0 : 0,
       // one-pile cap: basket คว่ำ (default, user 2026-12-01: top bars = bottom bars, bent down) or หงาย (bottom only) — detailing, not in the checks
@@ -216,7 +218,7 @@ export function designFooting(P, pier, mat, fo = DEFAULT_FOOTING, Mx = 0, My = 0
 // kind and pile that passes this column's governing forces — pile caps: pile count from the current one up, cap thickness, width and length
 // (1–2 piles), bar size and spacing each way; spread footings: the engine's own size search. Bearing under the pier cannot be fixed by the
 // footing (bigger pier / f′c) → reported in `note`, the rest still sized. Returns { type, f, note } or null.
-export function autoFootingFor(frame, res, stack, start = null) {
+export function autoFootingFor(frame, res, stack, start = null) { frame = lawFrame(frame);
   const f = res.footings?.find((x) => x.stack === stack), c = res.columns?.find((x) => x.floor === 0 && x.stack === stack);
   if (!f || !c) return null;
   const mat = frame.mat, fo = { ...(frame.footing ?? DEFAULT_FOOTING), soil: frame.soil, utilMax: frame.footUtil, ...(frame.pileLoads ? { pileLoads: frame.pileLoads } : {}) };
@@ -235,7 +237,7 @@ export function autoFootingFor(frame, res, stack, start = null) {
 // the cheapest pile cap passing EVERY demand in dems [{ P, Mx, My, lv (pier level) }] with pile cur.pile — pile count from cur.n up, thickness,
 // width / length (1–2 piles), bars each way (cost: concrete 2,500 ฿/m³ + steel 28 ฿/kg + piles 3,000 ฿ × (b / 0.18)²); bearing under the pier
 // is not a reason to grow the cap (reported in note). Used per footing (autoFootingFor) and per group (generatePileTypes).
-export function capSearch(frame, dems0, cur) {
+export function capSearch(frame, dems0, cur) { frame = lawFrame(frame);
   const mat = frame.mat, fo = { ...(frame.footing ?? DEFAULT_FOOTING), soil: frame.soil, utilMax: frame.footUtil, ...(frame.pileLoads ? { pileLoads: frame.pileLoads } : {}) };
   const dems = [...dems0].sort((a, b) => b.P - a.P);
   const runD = (tt, dm) => { try { return designFooting(Math.max(dm.P, 1), dm.lv, mat, { ...fo, fixed: tt }, dm.Mx ?? 0, dm.My ?? 0); } catch { return null; } };
@@ -353,7 +355,7 @@ const slenderOf = (frame, c, lv) => { const ctx = STAB.get(c); return ctx ? colu
 
 // column types per stack: fixed (frame.colPick) or the lightest type whose sections pass at every level
 // one column (a result of analyzeFrame) checked with a level section lv under every load combination: the governing check
-export function columnLevelCheck(frame, lv, c) {
+export function columnLevelCheck(frame, lv, c) { frame = lawFrame(frame);
   const mat = frame.mat;
   let worst = null;
   for (const q of loadSets(c)) {
@@ -397,7 +399,7 @@ function designColumns(frame, cols) {
 const steelA = (s) => { const x = parseBars(s); return x ? x.n * BARS[x.bar].A : 0; };
 const tWeight = (t) => t.b * t.h * 1e4 + (steelA(t.top) + steelA(t.bot) + steelA(t.topX) + steelA(t.botX)) / 100;
 // a span checked with its design forces and its deflection scaled to another type: δ · I(span type) / I(t)
-export function checkEnv(t, sp, mat) {
+export function checkEnv(t, sp, mat) { mat = designMat(mat);
   const c = checkSpan(t, sp, mat), d = sp.defl, tc = cutType(t, sp.hCut), sc = cutType(sp.type, sp.hCut), f = (sc.b * sc.h ** 3) / (tc.b * tc.h ** 3);
   const dd = d ? { ...d, dL: d.dL * f, dT: d.dT * f, ok: d.dL * f <= d.limL + 1e-9 && d.dT * f <= d.limT + 1e-9 } : { ok: true };
   return { ...c, defl: dd, ok: c.ok && dd.ok, util: Math.max(c.util, d ? Math.max(dd.dT / d.limT, dd.dL / d.limL) : 0) };
@@ -432,7 +434,7 @@ function lateralChecks(frame, lat, f3) {
 
 // frame.analysis: "envelope" (default) = design forces are the larger of the continuous beams and the 3D rigid-joint frame
 // (gravity, P-Delta); "continuous" = continuous beams only (as before 2026-11-02)
-export function analyzeFrame(frame) {
+export function analyzeFrame(frame) { frame = lawFrame(frame);
   const { beamTypes, mat } = frame, envelope = (frame.analysis ?? "envelope") === "envelope";
   let g, stacks, f3 = null, minTypes = null, lat = null, stability = null;
   for (let it = 0; it < 4; it++) {

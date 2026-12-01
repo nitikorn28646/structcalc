@@ -4,6 +4,7 @@
 import { Building2, Save, RotateCcw, Download } from "lucide-react";
 import { CheckRow, List, Note, Panel, Section, SetRow, btnCls, btnGhost, btnMain, ctlCls, ctlNum } from "./PanelKit.jsx";
 import { GRADES } from "../engine/tables.js";
+import { LAW_FC } from "../engine/lawMat.js";
 
 const KEY = "structcalc.standard";
 // what a standard carries: criteria + the type lists the engineer reuses on every job
@@ -26,9 +27,11 @@ export function DesignCriteria({ frame, set, setMat }) {
       <Panel title="คอนกรีต" icon={Building2} hint="หน่วยแรงยอมให้ fc = F·f'c · ช่อง f'c ของแต่ละส่วนว่าง = ใช้ f'c ทั่วไป">
         <List>
           <SetRow label="f'c ทั่วไป" unit="ksc"><N value={m.fcPrime} step="10" onChange={(v) => setMat("fcPrime", v)} /></SetRow>
-          <SetRow label="หน่วยแรงยอมให้" wide unit=""><S value={m.F ?? 0.45} onChange={(v) => setMat("F", Number(v))} options={[[0.45, "fc = 0.45 f'c"], [0.375, "fc = 0.375 f'c"]]} /></SetRow>
+          <CheckRow checked={!!m.law} onChange={(v) => setMat("law", v || undefined)} label="ออกแบบตามกฎกระทรวง (ล็อค)" sub={`fc = 0.375 f'c ≤ 65 · ทุกสูตร √f'c ใช้ f'c ≤ ${LAW_FC.toFixed(1)} · SD40 fs = 1,500`} />
+          {m.law ? <Note>ล็อคไว้: fc = 0.375 f'c ไม่เกิน 65 ksc, f'c ที่ใช้คำนวณทุกสูตรไม่เกิน {LAW_FC.toFixed(1)} ksc (Ec / n ใช้ค่าจริง){[m.fcPrime, m.fcBeam, m.fcCol, m.fcSlab, m.fcFoot].some((x) => x > LAW_FC) ? ` — f'c ที่ป้อนเกิน ${LAW_FC.toFixed(1)} ไม่ได้กำลังเพิ่ม (ยังสั่งคอนกรีตตามที่ระบุ)` : ""} · ตัวเลขกฎกระทรวงจากความจำ ยังไม่ได้เทียบตัวบท</Note>
+          : <SetRow label="หน่วยแรงยอมให้" wide unit=""><S value={m.F ?? 0.45} onChange={(v) => setMat("F", Number(v))} options={[[0.45, "fc = 0.45 f'c"], [0.375, "fc = 0.375 f'c"]]} /></SetRow>}
           {fc("fcBeam", "f'c คาน")}{fc("fcCol", "f'c เสา")}{fc("fcSlab", "f'c พื้น / บันได")}{fc("fcFoot", "f'c ฐานราก")}
-          <CheckRow checked={m.capFc !== false} onChange={(v) => setMat("capFc", v)} label="จำกัด fc ≤ 65 ksc" sub="กฎกระทรวงกำหนดการออกแบบโครงสร้างอาคาร" />
+          {!m.law && <CheckRow checked={m.capFc !== false} onChange={(v) => setMat("capFc", v)} label="จำกัด fc ≤ 65 ksc" sub="กฎกระทรวงกำหนดการออกแบบโครงสร้างอาคาร" />}
         </List>
       </Panel>
       <Panel title="เหล็กเสริมและระยะหุ้ม" icon={Building2}>

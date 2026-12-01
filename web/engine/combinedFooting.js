@@ -13,6 +13,7 @@
 //   transverse: a band under each column, width c + d (15.4.4 practice), cantilever M = (P/B)·((B − c)/2)²/2 → bottom bars in the band;
 //     elsewhere shrinkage steel · depth above the bottom bars ≥ 15 cm (15.7)
 // Units: kg, m for geometry, cm and ksc inside the stress checks. Returns null when the two columns are not on one line (offset > 0.15 m).
+import { designMat, esFor } from "./lawMat.js";
 import { BARS, allowableFs } from "./tables.js";
 
 const r05 = (x) => Math.ceil(x * 20 - 1e-9) / 20;
@@ -26,7 +27,7 @@ export function combinedFooting(cols, o) {
   if (off > 0.15 + 1e-9) return null; // not on one line: a skewed combined footing is not handled
   const [A, B2] = (ax ? dy : dx) >= 0 ? [c1, c2] : [c2, c1]; // A at the low end of the line
   const s = Math.abs(ax ? dy : dx), uA = A.p[ax];
-  const mat = o.mat ?? {}, fcp = mat.fcFoot ?? mat.fcPrime ?? 240, fy = mat.fy ?? 4000, F = mat.F ?? 0.45, Es = mat.Es ?? 2040000;
+  const mat = designMat(o.mat ?? {}), fcp = mat.fcFoot ?? mat.fcPrime ?? 240, fy = mat.fy ?? 4000, F = mat.F ?? 0.45, Es = esFor(mat, "fcFoot");
   const cover = (mat.coverFoot ?? 7.5) / 100, coverTop = 0.05, qa = (o.qa ?? 10000) * (o.utilMax ?? 1), gamma = o.gamma ?? 1800, sq = Math.sqrt(fcp);
   const fc = mat.capFc !== false && F * fcp > 65 ? 65 : F * fcp, fs = allowableFs(fy, F), Ec = 2.323 ** 1.5 * 4270 * sq, n = Es / Ec;
   const k = 1 / (1 + fs / (n * fc)), j = 1 - k / 3, vc = 0.29 * sq, vcp = 0.53 * sq, fbr = 0.25 * fcp;

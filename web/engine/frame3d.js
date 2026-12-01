@@ -4,13 +4,14 @@
 // rigid. Cracked stiffness: beams 0.5·Ig, columns 0.7·Ig, torsion 0.2·J. Optional P-Delta (geometric stiffness, iterated).
 // Units: m, kg, kg-m. Global axes: X, Y plan, Z up (base Z = 0 = top of the footings).
 import { CONC, shearRange } from "./floor.js";
+import { realFc } from "./lawMat.js";
 import { arcGeom, arcPoint } from "./arc.js";
 
 const GP = [[-Math.sqrt(3 / 5), 5 / 9], [0, 8 / 9], [Math.sqrt(3 / 5), 5 / 9]];
 const shape = (x, L) => { const s = x / L; return [1 - 3 * s * s + 2 * s ** 3, L * (s - 2 * s * s + s ** 3), 3 * s * s - 2 * s ** 3, L * (s ** 3 - s * s)]; };
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const unit = (a) => { const L = Math.hypot(...a); return a.map((v) => v / L); };
-const EcOf = (mat, fc) => 2.323 ** 1.5 * 4270 * Math.sqrt(fc ?? mat.fcPrime) * 1e4; // kg/m², as the WSD engines (fc: f'c of that member kind)
+const EcOf = (mat, k = "fcPrime") => 2.323 ** 1.5 * 4270 * Math.sqrt(realFc(mat, k)) * 1e4; // kg/m², as the WSD engines (fc: f'c of that member kind)
 // torsion constant of a b × h rectangle (b ≤ h)
 const Jrect = (b, h) => { const a = Math.min(b, h), c = Math.max(b, h); return a ** 3 * c * (1 / 3 - 0.21 * (a / c) * (1 - a ** 4 / (12 * c ** 4))); };
 
@@ -288,7 +289,7 @@ export function frame3dModel(frame, res, opt = {}) {
       // beams inside the storey on this column (stair landing beams, ln.lvl above the floor below): the column is split there
       const mids = [...new Set(an.lines.filter((l) => l.lvl && l.cols.some((x) => x.ci === i)).map((l) => +l.lvl))].filter((v) => v > 1e-3 && v < zk - zb - 1e-3).sort((p, q) => p - q);
       const chain = [a, ...mids.map((v) => node(c[0], c[1], zb + v)), b];
-      for (let s = 0; s + 1 < chain.length; s++) members.push({ i: chain[s], j: chain[s + 1], kind: "column", floor: k, ci: i, b: lv.Bx / 100, h: lv.By / 100, E: EcOf(frame.mat, frame.mat.fcCol) });
+      for (let s = 0; s + 1 < chain.length; s++) members.push({ i: chain[s], j: chain[s + 1], kind: "column", floor: k, ci: i, b: lv.Bx / 100, h: lv.By / 100, E: EcOf(frame.mat, "fcCol") });
       const W = (CONC * lv.Bx * lv.By * (fl.h ?? 3)) / 1e4; nodeLoads.push({ n: a, P: W / 2 }, { n: b, P: W / 2 });
     });
     for (const pl of an.pointLoads ?? []) if (pl.on === "column") nodeLoads.push({ n: node(fl.columns[pl.ci][0], fl.columns[pl.ci][1], zk), P: pl.P });
@@ -320,7 +321,7 @@ export function frame3dModel(frame, res, opt = {}) {
         // arc piece: its real length differs from the chord-parameter length → stretch positions, keep each load's total
         const kL = ag ? Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) / L : 1;
         if (kL !== 1) for (const l of loads) { if (l.P !== undefined) l.at = Math.min(l.at * kL, L * kL); else { l.a *= kL; l.b = Math.min(l.b * kL, L * kL); l.wa /= kL; l.wb /= kL; } }
-        members.push({ i: node(p0[0], p0[1], zl), j: node(p1[0], p1[1], zl), kind: "beam", floor: k, line: ln.id, x0, x1, b: ty.b, h: ty.h, E: EcOf(frame.mat, frame.mat.fcBeam), loads, torque, torqueL,
+        members.push({ i: node(p0[0], p0[1], zl), j: node(p1[0], p1[1], zl), kind: "beam", floor: k, line: ln.id, x0, x1, b: ty.b, h: ty.h, E: EcOf(frame.mat, "fcBeam"), loads, torque, torqueL,
           release: [s === 0 && carried.has(+x0.toFixed(4)), s === xs.length - 2 && carried.has(+x1.toFixed(4))] });
       }
     }

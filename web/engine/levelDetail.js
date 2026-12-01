@@ -7,6 +7,7 @@
 //     anchored in or through the support)
 //   bottom bars of both beams: into the column ≥ 15 cm (12.11.1); at different bottom levels each ends with a hook up
 // Primitives as engine/stairDetail.js (metres, y up): rendered by src/stairSvg.js and the DXF writer.
+import { designMat } from "./lawMat.js";
 import { dimItem } from "./dimParts.js";
 import { BARS } from "./tables.js";
 import { devLength, hookFit, parseBars } from "./floor.js";
@@ -15,7 +16,7 @@ const barOf = (t, keys) => { const bs = keys.map((k) => parseBars(t?.[k])).filte
 const f2 = (v) => Number(v).toFixed(2), cm = (v) => `${Math.round(v * 1000) / 10}`.replace(/\.0$/, "");
 
 // every step joint of the project with what the detail needs
-export function levelJoints(frame, res) {
+export function levelJoints(frame, res) { frame = frame?.mat?.law ? { ...frame, mat: designMat(frame.mat) } : frame;
   const out = [], types = frame.beamTypes ?? [], mat = frame.mat ?? {};
   (res?.floors ?? []).forEach((an, k) => {
     for (const j of an?.levels?.steps ?? []) {
@@ -118,7 +119,7 @@ export function jointDetailModel(r, mat = {}, o = {}) {
 //     to develop fy at the face (ldh ≤ column depth along the beam − 5 cm, 12.11.2) when the frame takes wind / earthquake (lateral on:
 //     the beam is part of the lateral-load-resisting system, positive moment may reach the support); else ≥ 15 cm straight is the minimum
 //     (12.11.1) and the hook is detailing.
-export function depthJoints(frame, res) {
+export function depthJoints(frame, res) { frame = frame?.mat?.law ? { ...frame, mat: designMat(frame.mat) } : frame;
   const out = [], types = frame.beamTypes ?? [], mat = frame.mat ?? {}, lateral = !!(frame.lateral?.wind?.on || frame.lateral?.seismic?.on);
   (res?.floors ?? []).forEach((an, k) => {
     if (!an?.spans) return;

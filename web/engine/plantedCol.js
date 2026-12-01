@@ -18,6 +18,7 @@
 //   detail      — beam stirrups at the support spacing over the column width + d each side; column ties continue through the beam at the
 //                 column spacing (user's detail); first tie above the beam at s/2 (7.10.5.4)
 // Clause numbers are ACI 318-11 (base of ว.ส.ท.); the ว.ส.ท. text itself has not been checked → UNVERIFIED, as the other ACI items.
+import { designMat } from "./lawMat.js";
 import { dimItem } from "./dimParts.js";
 import { BARS, allowableFs } from "./tables.js";
 import { devLength, faceBars, parseBars } from "./floor.js";
@@ -29,7 +30,7 @@ const biggest = (t, keys) => keys.map((k) => parseBars(t?.[k])).filter(Boolean).
 export const ldcOf = (db, fy, fc) => Math.max((0.075 * fy * db) / Math.sqrt(fc), 0.00427 * fy * db, 20); // cm (0.0003·fy·db in psi)
 export const ldhOf = (db, fy, fc, side) => Math.max(((0.075 * fy * db) / Math.sqrt(fc)) * (side ? 0.7 : 1), 8 * db, 15); // cm
 
-export function plantedColumns(frame, res) {
+export function plantedColumns(frame, res) { frame = frame?.mat?.law ? { ...frame, mat: designMat(frame.mat) } : frame;
   const out = [], mat = frame.mat ?? {}, types = frame.beamTypes ?? [];
   const fy = mat.fy ?? 4000, fcB = mat.fcBeam ?? mat.fcPrime ?? 240, fcC = mat.fcCol ?? mat.fcPrime ?? 240;
   const cover = mat.cover ?? 3, coverCol = mat.coverCol ?? mat.cover ?? 3;

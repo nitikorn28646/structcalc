@@ -1,4 +1,5 @@
 // Thai calculation report for the RC frame drawn on plan: loads, slab panels, continuous beams, beam / column types, schedules.
+import { designMat, LAW_FC } from "../engine/lawMat.js";
 import { PILE_SAFE } from "../engine/frame.js";
 import FootingPlan, { FootingLegend, footingMarks } from "./FootingPlan.jsx";
 import { BeamDetail, ColumnDetail } from "./Details.jsx";
@@ -71,7 +72,7 @@ function footIntro(res, frame) {
 }
 
 export function FrameReport({ frame, project, part = "all", nOf = null, res: resIn = null, overall = null, o = () => true, mark = () => true }) {
-  const res = resIn ?? analyzeFrame(frame), { floors, beamTypes: types, colTypes, mat } = frame;
+  const res = resIn ?? analyzeFrame(frame), { floors, beamTypes: types, colTypes } = frame, mat = designMat(frame.mat), matIn = frame.mat; // law mode: the values the checks used
   const P = (cat) => (ok) => (mark(cat) ? pass(ok) : "-"); // result words per category (project.report.marks) — values unchanged
   const show = (x, key) => part === "all" || part === x || (Array.isArray(part) && part.includes(key)); // part: "all" | "front" | "back" | [section keys]
   const spans = res.floors.flatMap((a, k) => a.spans.map((s) => ({ ...s, floor: k })));
@@ -107,6 +108,7 @@ export function FrameReport({ frame, project, part = "all", nOf = null, res: res
               <li>ประกาศกระทรวงมหาดไทย เรื่อง การกำหนดฐานรากของอาคารและพื้นดินที่รองรับอาคาร พ.ศ. 2567</li>
               <li>ประกาศกระทรวงมหาดไทย เรื่อง การออกแบบอาคารและลักษณะและคุณสมบัติของวัสดุที่ใช้ในงานโครงสร้างอาคาร พ.ศ. 2567</li>
               <li>มาตรฐานการออกแบบอาคารคอนกรีตเสริมเหล็กของกรมโยธาธิการและผังเมือง และมาตรฐาน ว.ส.ท. (วิธีหน่วยแรงใช้งาน) พ.ศ. 2517 ประกอบ ACI 318 (WSD)</li>
+              {mat._law && <li>ออกแบบตามกฎกระทรวง: fc = 0.375 f′c ไม่เกิน 65 กก./ซม.² · ทุกสูตรที่ใช้ √f′c (แรงเฉือน ระยะฝัง แรงแบกทาน แรงบิด) ใช้ f′c ไม่เกิน {fmt(LAW_FC, 1)} กก./ซม.² (= 65 / 0.375) แม้คอนกรีตที่ระบุสูงกว่า · โมดูลัสยืดหยุ่นและอัตราส่วน n ใช้ f′c จริง</li>}
               <li>หน่วยแรงที่ยอมให้: คอนกรีต fc = F·f'c (F = {fmt(mat.F ?? 0.45, 3)}){mat.capFc !== false ? " ไม่เกิน 65 กก./ซม.²" : ""} · เหล็กเสริม fs ตามชั้นคุณภาพ (SR24 1,200 · SD30 1,500 · SD40 {(mat.F ?? 0.45) === 0.45 ? "1,700" : "1,500"} กก./ซม.²) · คอนกรีตหุ้มเหล็กตามมาตรฐาน</li>
             </ol>
             <p className="mt-1 font-semibold">ข้อตรวจเพิ่มเติมของคาน (ตาม ACI 318-11 ซึ่งเป็นต้นแบบของมาตรฐาน ว.ส.ท. — ยังไม่ได้เทียบเลขข้อกับตัวบท ว.ส.ท.)</p>
@@ -120,7 +122,7 @@ export function FrameReport({ frame, project, part = "all", nOf = null, res: res
               <li>ช่วงที่ผ่านแบบเฉียดขีดจำกัด (ห่างไม่ถึง 1 ส่วนในล้าน) แจ้งไว้ในคำเตือน ไม่เปลี่ยนผลการตรวจ</li>
             </ol>
           </div>
-          <Item th="กำลังอัดคอนกรีต" f="f'c" v={fmt(mat.fcPrime, 0)} u={ksc} note={`fc = ${fmt(fc, 1)} ${ksc}${mat.capFc !== false && mat.F * mat.fcPrime > 65 ? " (ไม่เกิน 65 ตามกฎกระทรวง)" : ""}`} />
+          <Item th="กำลังอัดคอนกรีต" f="f'c" v={mat._law && matIn.fcPrime > mat.fcPrime ? `${fmt(matIn.fcPrime, 0)} (ใช้คำนวณ ${fmt(mat.fcPrime, 1)})` : fmt(mat.fcPrime, 0)} u={ksc} note={`fc = ${fmt(fc, 1)} ${ksc}${mat.capFc !== false && mat.F * mat.fcPrime > 65 ? " (ไม่เกิน 65 ตามกฎกระทรวง)" : ""}`} />
           <Item th="เหล็กเสริม" f="fy" v={fmt(mat.fy, 0)} u={ksc} note={`เหล็กปลอก fy = ${fmt(mat.fys, 0)} ${ksc} · คอนกรีตหุ้ม คาน ${fmt(mat.cover, 1)} · เสา ${fmt(mat.coverCol ?? mat.cover, 1)} · พื้น-บันได ${fmt(mat.coverSlab ?? 2, 1)} · ฐานราก ${fmt(mat.coverFoot ?? 7.5, 1)} ซม.`} />
           <Item th="หน่วยน้ำหนักคอนกรีต" v={fmt(CONC, 0)} u="กก./ม.³" note={`ผนัง: ${(frame.wallTypes ?? DEFAULT_WALL_TYPES).map((t) => `${t.name} ${t.w}`).join(" · ")} กก./ม.²`} />
           <Item th="กลุ่มน้ำหนัก" v={Object.values(GROUPS).map((g) => g[0]).join(" · ")} note="แยกแสดงทุกชั้น · วิเคราะห์ทุกกลุ่มรวมกัน (น้ำหนักใช้งาน) · คำนวณจากชั้นบนลงล่าง" />
