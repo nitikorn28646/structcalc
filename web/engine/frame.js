@@ -61,6 +61,24 @@ export const DEFAULT_FOOTING = { t: 0.4, Df: 1.2, cover: 7.5, fy: 4000, fcPile: 
   options: [[1, "I-18"], [1, "I-22"], [1, "I-26"], [2, "I-18"], [2, "I-22"], [2, "I-26"], [3, "I-22"], [4, "I-22"]] };
 // a cap on one pile carries the column straight into the pile (no bending, no bond / anchorage demand; the bars are minimum steel
 // with standard hooks) — the reference sheet checks pile load + minimum steel only, so bond and anchorage are not counted there
+// Pile-cap bar anchorage with 90° hooks (user 2026-12-01, option 2 for the standard F4): the frozen pileCap asks for the straight development
+// length (bar stress fs) in both directions. The bars ARE hooked (drawings: 90° hooks up / basket). Per direction (outside the frozen file):
+//  · no pile centre beyond the pier face in that direction → no moment at the face, nothing to develop (ACI 318-11 12.10.2: development is needed
+//    where the bar stress is computed) → anchorage not required;
+//  · else straight ld (sheet) OR hooked ldh = max(0.075·fy·db/√f′c × 0.7 (side cover ≥ 6.5 cm, cover on the extension ≥ 5 cm, 12.5.3a), 8db, 15 cm)
+//    ≤ the length available beyond the pier face (12.5.1–12.5.3, kgf/cm² form). Clauses UNVERIFIED against the ว.ส.ท. text.
+function capAnchorage(r, inp) {
+  const sq = Math.sqrt(inp.fcPrime), cov = inp.cover ?? 7.5, piles = r.piles ?? [];
+  const dir = (axis, bar, avail, ld) => {
+    const face = (axis === 0 ? r.bx : r.by) / 2, loaded = piles.some((p) => Math.abs(p[axis]) > face + 1e-9), db = BARS[bar]?.d ?? 1.2;
+    const ldh = Math.max(0.075 * inp.fy * db / sq * (cov >= 6.5 ? 0.7 : 1), 8 * db, 15);
+    return { loaded, ldh, straight: avail >= ld, hook: avail >= ldh, ok: !loaded || avail >= ld || avail >= ldh };
+  };
+  const L = dir(0, inp.longBar, r.ancAvailL, r.ancL), S = dir(1, inp.shortBar, r.ancAvailS, r.ancS);
+  r.ancOkSheet = r.ancOk; r.ancHook = { L, S };
+  r.ancOk = L.ok && S.ok;
+  return r;
+}
 const capOk = (r, n) => r.pileOk && r.dOk && r.vOk && r.vpOk && r.vppOk && r.AsOkL && r.AsOkS && (n === 1 || (r.perimOk && r.ancOk)) && r.bearingOk;
 // typical safe loads per pile (kg) — the default of every project (user standard 2026-11-04: I-18 = 18 t, I-22 = 22 t, I-26 = 26 t; the
 // rest are starting values); the engineer enters the values of the pile maker / load test (frame.pileLoads)
@@ -169,7 +187,7 @@ export function designFooting(P, pier, mat, fo = DEFAULT_FOOTING, Mx = 0, My = 0
         if (tt.nb > 1) inp.sLong = sp(r0.By, tt.nb);
         if (tt.nbS > 1) inp.sShort = sp(r0.Bx, tt.nbS);
       }
-      const r = pileCap(inp), u = r.Ptmax / r.Pallow;
+      const r = capAnchorage(pileCap(inp), inp), u = r.Ptmax / r.Pallow;
       r.limOk = u <= (fo.utilMax ?? 1) + 1e-9; // pile load ≤ the engineer's limit of the safe load
       const ok = capOk(r, n) && r.limOk;
       if (tt.nb > 1) r.longText = `${r.nLong}-${inp.longBar} @ ${inp.sLong.toFixed(3)}`;

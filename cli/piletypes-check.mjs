@@ -42,5 +42,12 @@ for (const p of projects) {
   const gH = generatePileTypes(frH, rH, 2), aH = applyPileTypes(frH, gH);
   ok(`${p}: hand-made type kept with its column`, aH.footTypes[aH.footPick[st]]?.name === "FX" && !gH.stacks.flat().includes(st));
 }
+// hooked anchorage rule (frame.js capAnchorage): F4 short bars carry no face moment → not required; long bars straight / hooked; ldh numbers
+{ const { designFooting, DEFAULT_FOOTING } = await import("../web/engine/frame.js"), mat = { fcPrime: 240, fcFoot: 240, fy: 4000, F: 0.45, capFc: true, Es: 2040000, coverFoot: 7.5 };
+  const d = designFooting(20000, { Bx: 35, By: 35, mainBar: "DB 12", n: 4 }, mat, { ...DEFAULT_FOOTING, fixed: STD_PILE_TYPES[3] }), h = d.r.ancHook;
+  ok("F4: short direction unloaded → anchorage not required (sheet straight check failed)", d.r.ancOkSheet === false && !h.S.loaded && h.S.ok && d.r.ancOk);
+  ok("ldh DB12 = max(0.075·4000·1.2/√240 × 0.7, 8db, 15) = 16.27 cm", Math.abs(h.S.ldh - Math.max(0.075 * 4000 * 1.2 / Math.sqrt(240) * 0.7, 9.6, 15)) < 1e-9 && Math.abs(h.S.ldh - 16.27) < 0.01, h.S.ldh.toFixed(2));
+  const d4 = designFooting(40000, { Bx: 30, By: 30, mainBar: "DB 12", n: 4 }, mat, { ...DEFAULT_FOOTING, fixed: { n: 4, pile: "S-18", t: 0.6, k: 3, bar: "DB 16", s: 0.15, barS: "DB 16", sS: 0.15 } });
+  ok("4 piles: both directions loaded → checked (straight or hooked)", d4.r.ancHook.L.loaded && d4.r.ancHook.S.loaded && d4.r.ancOk === (d4.r.ancHook.L.ok && d4.r.ancHook.S.ok)); }
 console.log(`piletypes-check: ${n - bad}/${n}${bad ? ` · ${bad} FAILED` : " all ok"}`);
 process.exit(bad ? 1 : 0);

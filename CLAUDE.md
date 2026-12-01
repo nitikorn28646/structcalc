@@ -973,3 +973,8 @@ F4 as drawn FAILS the frozen pileCap anchorage check in the short direction (DB1
 skips it and makes a wider 2-pile type (told the user; not changed). One-pile caps: type field cap "down" (คว่ำ, default) | "up" (หงาย) →
 designFooting inp.capTop → footingDetail draws the top layer (= bottom bars mirrored, hooks down, ring under it, leader "บน (ตะกร้อคว่ำ)…"), schedule
 "+ บนเท่ากัน (คว่ำ)", capSearch cost counts it; checks unchanged. Type table column "ตะกร้อ (1 ต้น)". piletypes-check 31/31, footingdxf-check 300.
+PILE-CAP HOOKED ANCHORAGE (2026-12-01, user option 2): frame.js capAnchorage(r, inp) after the frozen pileCap (workflow only; the single footing tool
+still shows the sheet check): per direction — no pile centre beyond the pier face → no face moment, anchorage not required (ACI 318-11 12.10.2);
+else straight ld (sheet) OR 90° hook ldh = max(0.075·fy·db/√f′c × 0.7 (cover ≥ 6.5), 8db, 15 cm) ≤ available (12.5) → r.ancOk; r.ancOkSheet / r.ancHook
+kept. Clauses UNVERIFIED vs ว.ส.ท. Regress / verify20 identical. F4 then still fails STEEL: long 5 DB16 10.05 < 14/fy·b·d 10.22 cm², short 9 DB12 10.17 <
+0.002·Bx·d 11.68 (ACI 7.12 0.0018·b·h = 12.6) → asked the user (change F4 bars or allow ACI 10.5.3 4/3·As req for the long bars).
