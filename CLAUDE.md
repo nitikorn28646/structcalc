@@ -955,3 +955,13 @@ Test cli/roof-multilevel.cjs (browser, dev server) 31/31: planar, covers its pla
 carries every rafter, ids prefixed, load down ≥ independent, main part identical to alone, roofPoints floors. Known (pre-existing, not changed):
 the governing-rafter method loads every wall plate with Rwall/D incl. gable-side plates → a gable lean-to sends ~40 % more than the independent
 total (conservative). Not done: overlapping parts in plan, slanted wall edges checks, RoofLinkCard level check per part.
+AUTO PILE-CAP TYPES (2026-12-01, user "ฐานรากเสาเข็มเลือกอัตโนมัติได้เหมือนคาน"; piles S-18 / S-22 / S-26 first; the engineer types the number of types — no default):
+engine/pileTypes.js generatePileTypes(frame, res, k, piles) — targets = pile-cap footings (not spread / combined / dup) not locked to a hand-made type;
+sorted by P, k groups of ~equal count, each group = frame.js capSearch (autoFootingFor's search, now over several demands: one cap passing EVERY
+column, pile count from ⌈Pmax / (safe·limit)⌉, thickness / width / length / bars each way, cheapest; pile cost 3,000 ฿ × (b/0.18)² → I-18 per-footing
+results unchanged) over each ticked pile size, cheapest kept; identical neighbouring types merged. applyPileTypes: old autoPile types replaced,
+other types kept (indexes remapped), group columns locked in footPick. UI step 8 under the pile type table (#sc-pile-auto): count field (empty),
+pile ticks (S-18/22/26 ticked, I-18/22/26 optional), "สร้าง / จัดใหม่", "เทียบจำนวน type (1–6)" table (types, piles per type with footing counts, total
+piles, cost, pass, "แนะนำ" = all pass + fewest types within 3 % of the cheapest, "ใช้ชุดนี้"); type rows tagged "อัตโนมัติ". cli/piletypes-check.mjs 25/25
+(in the gate): every grouped column passes with its type in a fresh analysis, Ptmax ≤ safe × limit, piles from the list, k 3 ≤ k 1 cost, re-run
+replaces, hand-made type kept. Yasothon k 3: 1×S-26 / 1×S-22 / 1×S-18 ฿74k (k 1 ฿99k); _big k 3: 60 piles ฿253k (k 1: 120 piles ฿415k).

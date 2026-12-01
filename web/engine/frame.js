@@ -202,8 +202,6 @@ export function autoFootingFor(frame, res, stack, start = null) {
   const mat = frame.mat, fo = { ...(frame.footing ?? DEFAULT_FOOTING), soil: frame.soil, utilMax: frame.footUtil, ...(frame.pileLoads ? { pileLoads: frame.pileLoads } : {}) };
   const cur = start ?? frame.footTypes?.[frame.footPick?.[stack]] ?? null;
   const run = (tt) => { try { return designFooting(Math.max(f.P, 1), c.lv, mat, { ...fo, fixed: tt }, f.Mx ?? 0, f.My ?? 0); } catch { return null; } };
-  const kg = (bar, n, L) => ((BARS[bar]?.A ?? 0) * n * L * 7850) / 1e4;
-  const cost = (d) => d.r.Bx * d.r.By * (d.inp?.t ?? 0.4) * 2500 + (kg(d.inp.longBar, d.r.nLong ?? 0, d.r.Bx) + kg(d.inp.shortBar, d.r.nShort ?? 0, d.r.By)) * 28 + (d.n ?? 0) * 3000;
   if (f.kind === "spread") {
     const tt = { kind: "spread", t: cur?.t ?? f.inp?.t ?? 0.3, tAuto: true, Df: cur?.Df ?? f.inp?.Df ?? 1.2, bar: cur?.bar ?? "DB 12", barS: cur?.barS ?? cur?.bar ?? "DB 12", s: 0.15, sS: 0.15, Bx: 0, By: 0 };
     const d = run(tt);
@@ -211,12 +209,27 @@ export function autoFootingFor(frame, res, stack, start = null) {
     const { tAuto, ...keep } = tt; // the type keeps the thickness found (fixed from now on)
     return { type: { ...keep, Bx: d.r.Bx, By: d.r.By, t: d.inp?.t ?? tt.t, nb: d.r.nLong, nbS: d.r.nShort }, f: d, note: d.ok ? "" : "ยังไม่ผ่าน" };
   }
-  const pile = cur?.pile ?? f.pile ?? "I-18", Df = cur?.Df ?? f.inp?.Df ?? 1.2, k = cur?.k ?? 3, n0 = Math.max(1, cur?.n ?? f.n ?? 1);
+  return capSearch(frame, [{ P: f.P, Mx: f.Mx, My: f.My, lv: c.lv }], { ...cur, pile: cur?.pile ?? f.pile ?? "I-18", Df: cur?.Df ?? f.inp?.Df ?? 1.2, n: Math.max(1, cur?.n ?? f.n ?? 1) });
+}
+
+// the cheapest pile cap passing EVERY demand in dems [{ P, Mx, My, lv (pier level) }] with pile cur.pile — pile count from cur.n up, thickness,
+// width / length (1–2 piles), bars each way (cost: concrete 2,500 ฿/m³ + steel 28 ฿/kg + piles 3,000 ฿ × (b / 0.18)²); bearing under the pier
+// is not a reason to grow the cap (reported in note). Used per footing (autoFootingFor) and per group (generatePileTypes).
+export function capSearch(frame, dems0, cur) {
+  const mat = frame.mat, fo = { ...(frame.footing ?? DEFAULT_FOOTING), soil: frame.soil, utilMax: frame.footUtil, ...(frame.pileLoads ? { pileLoads: frame.pileLoads } : {}) };
+  const dems = [...dems0].sort((a, b) => b.P - a.P);
+  const runD = (tt, dm) => { try { return designFooting(Math.max(dm.P, 1), dm.lv, mat, { ...fo, fixed: tt }, dm.Mx ?? 0, dm.My ?? 0); } catch { return null; } };
+  const kg = (bar, n, L) => ((BARS[bar]?.A ?? 0) * n * L * 7850) / 1e4;
+  const pile = cur.pile, pb = PILES[pile]?.b ?? 0.18, cost = (d) => d.r.Bx * d.r.By * (d.inp?.t ?? 0.4) * 2500 + (kg(d.inp.longBar, d.r.nLong ?? 0, d.r.Bx) + kg(d.inp.shortBar, d.r.nShort ?? 0, d.r.By)) * 28 + (d.n ?? 0) * 3000 * (pb / 0.18) ** 2;
+  const Df = cur.Df ?? 1.2, k = cur.k ?? 3, n0 = Math.max(1, cur.n ?? 1);
   const bars = ["DB 12", "DB 16", "DB 20"].flatMap((bar) => [0.2, 0.175, 0.15, 0.125, 0.1].map((s) => ({ bar, s, w: (BARS[bar]?.A ?? 1) / s }))).sort((a, b) => a.w - b.w);
   const combos = bars.flatMap((L) => bars.map((S) => ({ L, S, w: L.w + S.w }))).sort((a, b) => a.w - b.w);
   const probes = [["DB 12", "DB 12"], ["DB 16", "DB 12"], ["DB 16", "DB 16"], ["DB 20", "DB 16"], ["DB 20", "DB 20"]].map(([a, b]) => ({ L: { bar: a, s: 0.1 }, S: { bar: b, s: 0.1 } }));
   // pass test; bearing under the pier ignored here (reported)
-  const pass = (d) => d?.r && !d.error && (d.ok || (d.r.bearingOk === false && capOk({ ...d.r, bearingOk: true }, d.n) && d.r.limOk !== false && (!d.r.bore || d.r.bore.ok)));
+  const pass1 = (d) => d?.r && !d.error && (d.ok || (d.r.bearingOk === false && capOk({ ...d.r, bearingOk: true }, d.n) && d.r.limOk !== false && (!d.r.bore || d.r.bore.ok)));
+  // one type for every demand: the heaviest decides the cost (same geometry and bars), any failing demand rejects it
+  const run = (tt) => { let gov = null; for (const dm of dems) { const d = runD(tt, dm); if (!pass1(d)) return d ? { ...d, _fail: true } : null; gov ??= d; } return gov; };
+  const pass = (d) => d && !d._fail && pass1(d);
   const mk = (n, t, w, len, cb) => ({ n, pile, t, Df: Math.max(Df, t), k, w, len, bar: cb.L.bar, s: cb.L.s, barS: cb.S.bar, sS: cb.S.s, nb: 0, nbS: 0 });
   const ts = []; for (let t = 0.3; t <= 1.2 + 1e-9; t = Math.round((t + 0.05) * 100) / 100) ts.push(t);
   let best = null;
@@ -233,7 +246,7 @@ export function autoFootingFor(frame, res, stack, start = null) {
   }
   if (!best) return { type: null, f: null, note: "ไม่พบขนาดที่ผ่าน (เข็ม ≤ 9 ต้น, หนา ≤ 1.20 ม.) — เปลี่ยนขนาดเข็ม" };
   const note = best.d.r.bearingOk === false ? `แรงแบกทานใต้เสาเกิน (${best.d.r.bearing.toFixed(1)} > ${best.d.r.fnb1.toFixed(1)} กก./ซม.²) — ขยายตอม่อ หรือเพิ่ม f′c` : "";
-  return { type: best.tt, f: best.d, note };
+  return { type: best.tt, f: best.d, note, cost: best.cost };
 }
 
 // the floor the roof loads go to: frame.roofLink.floor, or — when that index no longer exists (a floor was deleted / the frame re-imported

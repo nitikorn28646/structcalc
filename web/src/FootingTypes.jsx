@@ -17,6 +17,7 @@ import FootingPlan, { FootingLegend, footingMarks } from "./FootingPlan.jsx";
 import { FootingDrawing } from "./FootingDrawing.jsx";
 import { FootingCage3D } from "./Cage3D.jsx";
 import { SLAB_BARS } from "../engine/tables.js";
+import { PILE_AUTO, applyPileTypes, generatePileTypes } from "../engine/pileTypes.js";
 
 const th = "px-1 py-1 text-left text-[11px] font-medium text-gray-500", td = "px-1 py-0.5 tabular-nums";
 const box = "h-7 rounded border border-gray-300 bg-transparent px-1 text-[12px]";
@@ -92,6 +93,15 @@ export function FootingTypes({ frame, set, res, project = {} }) {
     setAutoMsg((m) => ({ ...m, [f.stack]: { ok: !o.note, text: txt } }));
   };
   const [cage3, setCage3] = useState(null), [dxfMsg, setDxfMsg] = useState("");
+  // automatic pile-cap types (engine/pileTypes.js): the engineer types the number of types; piles chosen from the ticked sizes
+  const [pk, setPk] = useState(""), [pPiles, setPPiles] = useState(PILE_AUTO), [pMsg, setPMsg] = useState(null), [scan, setScan] = useState(null);
+  const applyGen = (g) => { const a = applyPileTypes(frame, g); set("footTypes", a.footTypes); set("footPick", a.footPick);
+    setPMsg({ ok: g.ok, text: `${g.types.length} type · เข็มรวม ${g.piles} ต้น · ประมาณ ฿${Math.round(g.cost).toLocaleString()}${g.fails.length ? ` · หาไม่ได้: เสา ${g.fails.join(", ")}` : ""}` }); };
+  const genPile = () => { const k = Number(pk); if (!(k >= 1)) { setPMsg({ ok: false, text: "ใส่จำนวน type ก่อน" }); return; }
+    setPMsg({ ok: true, text: "กำลังคำนวณ…" }); setTimeout(() => { const g = generatePileTypes(frame, res, k, pPiles); if (g.error) setPMsg({ ok: false, text: g.error }); else applyGen(g); }, 30); };
+  const scanPile = () => { const rows = []; setScan({ rows, busy: true });
+    const step = (k) => { const g = generatePileTypes(frame, res, k, pPiles); if (!g.error) rows.push(g); if (k < 6 && !g.error) setTimeout(() => step(k + 1), 30); else { const min = Math.min(...rows.map((r) => r.cost)), rec = rows.filter((r) => r.ok && r.cost <= min * 1.03).sort((a, b) => a.types.length - b.types.length)[0]; setScan({ rows: [...rows], busy: false, rec }); } };
+    setTimeout(() => step(1), 30); };
   return (
     <div className="max-w-[1500px] space-y-5 text-[12px]">
       <section className="rounded-xl border border-gray-200 bg-white p-3 dark:bg-white/[0.03]">
@@ -125,7 +135,7 @@ export function FootingTypes({ frame, set, res, project = {} }) {
         <p className="mb-1 text-sm font-semibold text-gray-800">1 · Type ฐานรากเสาเข็ม</p>
         <table className="w-full"><thead><tr>{["ชื่อ", "เข็ม (ต้น)", "ขนาดเข็ม", "หนาฐาน t (ม.)", "ลึก Df (ม.)", "ระยะเข็ม (× ขนาดเข็ม)", "กว้างฐาน (ม.) 1–2 ต้น", "ยาวฐาน (ม.) 1–2 ต้น", "เหล็กแนวยาว", "จำนวน (เส้น)", "@ (ม.)", "เหล็กแนวสั้น", "จำนวน (เส้น)", "@ (ม.)", "ใช้", ""].map((h, i) => <th key={i} className={th}>{h}</th>)}</tr></thead>
           <tbody>{pileRows.map(([t, i]) => <tr key={i} className="border-t border-gray-100">
-            <td className={td}><input value={t.name} onChange={(e) => put(i, "name", e.target.value)} className={`${box} w-14`} /></td>
+            <td className={td}><input value={t.name} onChange={(e) => put(i, "name", e.target.value)} className={`${box} w-14`} />{t.autoPile && <span title="สร้างอัตโนมัติ — กดสร้างใหม่จะถูกแทน (แก้ช่องใดก็ได้)" className="ml-1 text-[10px] text-brand-500">อัตโนมัติ</span>}</td>
             <td className={td}><select value={t.n} onChange={(e) => put(i, "n", Number(e.target.value))} className={box}>{[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => <option key={n} value={n}>{n}</option>)}</select></td>
             <td className={td}><select value={t.pile} onChange={(e) => put(i, "pile", e.target.value)} className={box}>{Object.keys(PILES).map((p) => <option key={p} value={p}>{p} · {fmt(safe(p) / 1000, 0)} ตัน</option>)}</select></td>
             <td className={td}><Num v={t.t ?? 0.4} on={(v) => put(i, "t", v)} /></td>
@@ -136,6 +146,23 @@ export function FootingTypes({ frame, set, res, project = {} }) {
             {barCells(t, i)}
           </tr>)}</tbody></table>
         <button onClick={add} className="mt-1 flex items-center gap-1 text-[12px] font-medium text-brand-500"><Plus className="h-3.5 w-3.5" />เพิ่ม type ฐานราก</button>
+        <div id="sc-pile-auto" className="mt-2 rounded-lg border border-gray-200 bg-gray-50 px-3 py-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="font-medium text-gray-700">สร้าง type ฐานเข็มอัตโนมัติ</span>
+            <span className="text-gray-500">จำนวน</span><input type="number" min="1" step="1" value={pk} placeholder="—" onChange={(e) => setPk(e.target.value)} className={`${box} w-14`} /><span className="text-gray-500">type</span>
+            <span className="ml-2 text-gray-500">เข็ม</span>{["S-18", "S-22", "S-26", "I-18", "I-22", "I-26"].map((p) => (
+              <label key={p} className="flex items-center gap-1"><input type="checkbox" checked={pPiles.includes(p)} onChange={(e) => setPPiles(e.target.checked ? [...pPiles, p] : pPiles.filter((x) => x !== p))} />{p}<span className="text-[10px] text-gray-400">{fmt(safe(p) / 1000, 0)} ต.</span></label>))}
+            <button disabled={!pPiles.length} onClick={genPile} className="rounded-md bg-brand-500 px-2.5 py-1 text-[12px] font-medium text-[#fff] disabled:opacity-40">สร้าง / จัดใหม่</button>
+            <button disabled={!pPiles.length || scan?.busy} onClick={scanPile} className="rounded-md px-2.5 py-1 text-[12px] font-medium text-brand-600 ring-1 ring-brand-300 hover:bg-brand-50 disabled:opacity-40">{scan?.busy ? `กำลังเทียบ… (${scan.rows.length}/6)` : "เทียบจำนวน type (1–6)"}</button>
+            {pMsg && <span className={`text-[11px] ${pMsg.ok ? "text-gray-600" : "text-red-600"}`}>{pMsg.text}</span>}
+          </div>
+          {scan && !scan.busy && scan.rows.length > 0 && <table className="mt-2 w-auto"><thead><tr>{["ขอ", "ได้ type", "เข็ม", "เข็มรวม (ต้น)", "ประมาณราคา (฿)", "ผ่าน", ""].map((h, i) => <th key={i} className={th}>{h}</th>)}</tr></thead>
+            <tbody>{scan.rows.map((g) => <tr key={g.k} className={`border-t border-gray-100 ${g === scan.rec ? "bg-brand-50" : ""}`}>
+              <td className={td}>{g.k}</td><td className={td}>{g.types.length}</td><td className={td}>{g.types.map((t, i) => `${t.n}×${t.pile} (${g.stacks[i].length} ฐาน)`).join(" · ")}</td><td className={td}>{g.piles}</td>
+              <td className={td}>{Math.round(g.cost).toLocaleString()}</td><td className={td}>{g.ok ? "ทุกฐาน" : `ขาด ${g.fails.length}`}</td>
+              <td className={td}>{g === scan.rec && <span className="mr-1 text-[11px] font-medium text-brand-600">แนะนำ</span>}<button onClick={() => { applyGen(g); setScan(null); }} className="rounded px-2 py-0.5 text-[11px] font-medium text-brand-600 ring-1 ring-brand-300">ใช้ชุดนี้</button></td></tr>)}</tbody></table>}
+          <p className="mt-1 text-[11px] text-gray-400">เรียงเสาตามแรงที่ฐาน แบ่งเป็นกลุ่มจำนวนเท่าๆ กัน แต่ละกลุ่มได้ฐานที่ถูกที่สุด (ขนาด/จำนวนเข็ม หนา กว้าง ยาว เหล็กสองทาง) ที่ผ่านทุกเสาในกลุ่ม แล้วล็อคเสาไว้กับ type นั้น · type ที่สร้างเอง/เลือกเองไม่ถูกแตะ · กดซ้ำ = จัด type อัตโนมัติชุดเดิมใหม่ · ราคา: คอนกรีต 2,500 ฿/ม³ เหล็ก 28 ฿/กก. เข็ม 3,000 ฿ × (ขนาด/0.18)²</p>
+        </div>
         <p className="mt-1 text-[11px] text-gray-400">ฐานเข็ม 1–2 ต้น: เหล็กนับในความกว้างหักระยะหุ้ม · ใส่ "จำนวน" (เช่น 5 = 5-DB 12) แทนระยะ @ ได้ · มี type แล้ว: ฐานที่เลือก "อัตโนมัติ" ใช้ type เบาที่สุดที่ผ่าน (เรียงตามจำนวนเข็ม × พื้นที่เข็ม แล้วความหนาฐาน) · ยังไม่มี type: โปรแกรมเลือกจากตัวเลือกมาตรฐาน · ขนาดฐาน 3 ต้นขึ้นไปคำนวณจากระยะเข็มและระยะขอบ 1.3 × ขนาดเข็ม + ระยะหุ้ม</p>
       </section>
       <section>
