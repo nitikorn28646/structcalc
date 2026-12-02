@@ -49,5 +49,11 @@ for (const p of projects) {
   ok("ldh DB12 = max(0.075·4000·1.2/√240 × 0.7, 8db, 15) = 16.27 cm", Math.abs(h.S.ldh - Math.max(0.075 * 4000 * 1.2 / Math.sqrt(240) * 0.7, 9.6, 15)) < 1e-9 && Math.abs(h.S.ldh - 16.27) < 0.01, h.S.ldh.toFixed(2));
   const d4 = designFooting(40000, { Bx: 30, By: 30, mainBar: "DB 12", n: 4 }, mat, { ...DEFAULT_FOOTING, fixed: { n: 4, pile: "S-18", t: 0.6, k: 3, bar: "DB 16", s: 0.15, barS: "DB 16", sS: 0.15 } });
   ok("4 piles: both directions loaded → checked (straight or hooked)", d4.r.ancHook.L.loaded && d4.r.ancHook.S.loaded && d4.r.ancOk === (d4.r.ancHook.L.ok && d4.r.ancHook.S.ok)); }
+// standards F5 2×S-22 / F6 2×S-26 (user 2026-12-02): every cap check incl. minimum steel at 90 % of the piles' safe load, normal and law-mode materials
+{ const { designFooting, DEFAULT_FOOTING } = await import("../web/engine/frame.js"), need = ["pileOk", "dOk", "vOk", "vpOk", "vppOk", "AsOkL", "AsOkS", "limOk", "perimOk", "ancOk"];
+  for (const name of ["F4", "F5", "F6"]) { const t = STD_PILE_TYPES.find((x) => x.name === name), P = 2 * PILE_SAFE[t.pile] * 0.9;
+    const res2 = [{ fcPrime: 240, fy: 4000, F: 0.45, capFc: true, Es: 2040000, coverFoot: 7.5 }, { fcPrime: 173, fy: 4000, F: 0.375, capFc: true, Es: 2040000, coverFoot: 7.5 }]
+      .map((m) => designFooting(P, { Bx: 30, By: 30, mainBar: "DB 16", n: 8 }, m, { ...DEFAULT_FOOTING, fixed: t }).r);
+    ok(`${name} ${t.n}×${t.pile} passes every check at 90 % load (f'c 240 and 173 / F 0.375)`, res2.every((r) => need.every((k) => r[k] !== false)), need.filter((k) => res2.some((r) => r[k] === false)).join(",")); } }
 console.log(`piletypes-check: ${n - bad}/${n}${bad ? ` · ${bad} FAILED` : " all ok"}`);
 process.exit(bad ? 1 : 0);

@@ -1025,3 +1025,11 @@ COLUMN SLENDERNESS SETTING (2026-12-02, user option ข after "มันไม�
 frame.colSlender "aci" (default, unchanged = colStability Q / k / R) | "wsd" (Excel / ว.ส.ท. rule only: slenderOf → null → column.js sheet path, Lu/B ≤ 15
 short; storeys taken as braced, the engineer confirms; the sway Q line says so, as a note). Step 0 "ความชะลูดเสา" (saved in the standard), report column note
 states the method. User's _u5: aci floor-1 8/18 (max 143 %), wsd 18/18 (max 82 %), all 48/48. colstab-check 22/22.
+AUTO SLABS + PILE STANDARDS F5 / F6 (2026-12-02): engine/slabDesign.js autoSlabs(an, floor, mat, keys) = per S panel the thinnest t 0.10–0.20 (1 cm) with the
+first bar of RB 9 → DB 10 → DB 12 that passes every strip check with every spacing ≥ 0.10 m; slab table (step 7 พื้น / บันได) buttons "จัดแผ่นที่ไม่ผ่าน
+อัตโนมัติ" / "จัดทุกแผ่นให้ประหยัด" (shown floors) + message. User's P6 (4 × 5, t 0.09 + RB 6 @0.04 → d 6.7 < 6.9 cm) → 0.10 + RB 9 @0.10 / 0.12.
+cli/autoslab-check.mjs 7/7 (in the gate). STD_PILE_TYPES + F5 2×S-22 @0.80 1.60×0.80×0.50 6 DB16 / 12 DB12, F6 2×S-26 @0.90 1.80×0.90×0.50 7 DB16 /
+14 DB12 (user "เพิ่มไทป์มาตรฐาน F5 คือ 2-S22 และ F6 คือ 2-S26"; sizes = lightest passing every check at 90 % of the piles' load for f'c 240 and law mode —
+the same search returns F4's 6 / 11). BUG FIXED: stdFor accepted a standard when bearing failed by filtering keys ending in "Ok" — AsOkL / AsOkS were
+skipped (a standard below minimum steel could pass); now an explicit check list. UI label "F1–F6". piletypes-check 37/37. User's _u5 (wsd): k 3 →
+F5 + F4 + F1, 27 piles, 16/16.

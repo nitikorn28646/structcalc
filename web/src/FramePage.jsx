@@ -29,7 +29,7 @@ import { highlight } from "./highlight.js";
 import { DEFAULT_BEAM_TYPES, DEFAULT_COLUMN_TYPES, DEFAULT_WALL_TYPES, DEFAULT_LOAD_LIB, GROUPS, OPENINGS, SLAB_KINDS, WALL_MATERIALS, wallTypeW, STAIR_KINDS, parseBars, resolveWall, spanReasons, widensOf, stairLoads, wallLoad, wallsOf } from "../engine/floor.js";
 import { loadSkeleton, runRoof } from "./RoofPage.jsx";
 import { analyzeFrame, checkEnv, stackKey } from "../engine/frame.js";
-import { designSlabs } from "../engine/slabDesign.js";
+import { designSlabs, autoSlabs } from "../engine/slabDesign.js";
 import { frame3dModel } from "../engine/frame3d.js";
 import { GRADES, SLAB_BARS } from "../engine/tables.js";
 import FloorBoard, { TYPE_COLORS } from "./FloorBoard.jsx";
@@ -369,7 +369,7 @@ export function FramePage({ frame, set, dark, roof, res: resIn, step = "frame", 
   // copy the floor below (columns and beams) — most floors repeat the one under them
   const copyBelow = cur > 0 ? (withBeams = true) => { const b = frame.floors[cur - 1]; setFloor({ columns: b.columns.map((c) => [...c]), beams: withBeams ? b.beams.map((x) => ({ ...x, a: [...x.a], b: [...x.b] })) : [] }); } : null;
   const goFloor = (i) => { set("cur", i); setSel(null); };
-  const [pinW, setPinW] = useState(null), [slabAll, setSlabAll] = useState(false), [slabAllRows, setSlabAllRows] = useState(false); // warning clicked in the list: its place keeps flashing
+  const [pinW, setPinW] = useState(null), [slabAll, setSlabAll] = useState(false), [slabAllRows, setSlabAllRows] = useState(false), [slabMsg, setSlabMsg] = useState(""); // warning clicked in the list: its place keeps flashing
   const colsHere = res.columns.filter((c) => c.floor === cur), colAt = (i) => colsHere.find((c) => c.i === i);
   const setMat = (k, v) => set("mat", { ...frame.mat, [k]: v });
   const [critMsg, setCritMsg] = useState(""), [libSel, setLibSel] = useState(null);
@@ -509,6 +509,16 @@ export function FramePage({ frame, set, dark, roof, res: resIn, step = "frame", 
       <div className="flex flex-wrap items-center gap-3"><div className="rounded-lg border border-gray-200 bg-white px-3 py-1.5 dark:bg-white/[0.03]">{coverInline(["coverSlab"])}</div>
         <div className="inline-flex rounded-lg p-0.5 text-[12px] ring-1 ring-gray-200">{[[false, `ชั้นนี้ (${fl.name})`], [true, "ทุกชั้น"]].map(([v, t]) => <button key={t} onClick={() => setSlabAll(v)} className={`rounded-md px-2.5 py-1 ${slabAll === v ? "bg-brand-500 text-[#fff]" : "text-gray-600 hover:bg-gray-50"}`}>{t}</button>)}</div>
         <label className="flex items-center gap-1 text-[12px] text-gray-600"><input type="checkbox" checked={slabAllRows} onChange={(e) => setSlabAllRows(e.target.checked)} />แสดง GS / PS ด้วย</label>
+        {(() => { // "จัดพื้นอัตโนมัติ" (user 2026-12-02): thinnest t + RB 9 → DB 10 → DB 12 with spacing ≥ 0.10 m (engine/slabDesign.js autoSlabs)
+          const run = (onlyBad) => { let n = 0, miss = []; const floors = frame.floors.map((f, k) => { if (!ks.includes(k) || !res.floors[k]) return f;
+              const bad = onlyBad ? rows.filter((x) => x.k === k && x.kind === "S" && x.r && !x.ok).map((x) => x.key) : null; if (bad && !bad.length) return f;
+              const a = autoSlabs(res.floors[k], f, frame.mat, bad); miss = miss.concat(a.rows.filter((x) => !x.ok).map((x) => `${f.name} ${x.name}`));
+              const ps = { ...(f.panels ?? {}) }; for (const [key, v] of Object.entries(a.patch)) { const o = ps[key] ?? {}; if (o.t !== v.t || o.bar !== v.bar) n++; ps[key] = { ...o, ...v }; } return { ...f, panels: ps }; });
+            set("floors", floors); setSlabMsg(`ปรับ ${n} แผ่น${miss.length ? ` · หาไม่ได้: ${miss.join(", ")} (หนาถึง 0.20 ม. ยังไม่ผ่าน — เพิ่มคานซอย)` : ""}`); };
+          return (<>
+            <button onClick={() => run(true)} className="rounded-md bg-brand-500 px-2.5 py-1 text-[12px] font-medium text-[#fff] hover:bg-brand-600" title="เฉพาะแผ่นที่ไม่ผ่าน: หนาบางสุดที่ผ่าน (0.10–0.20 ม.) เหล็ก RB 9 ก่อน แล้ว DB 10 / DB 12 ระยะเหล็กไม่ถี่กว่า 0.10 ม.">จัดแผ่นที่ไม่ผ่านอัตโนมัติ</button>
+            <button onClick={() => run(false)} className="rounded-md px-2.5 py-1 text-[12px] font-medium text-brand-600 ring-1 ring-brand-300 hover:bg-brand-50" title="ทุกแผ่นพื้นหล่อในที่ (S) ของชั้นที่แสดง: หนาบางสุดที่ผ่าน + เหล็กตามลำดับ RB 9 → DB 10 → DB 12">จัดทุกแผ่นให้ประหยัด</button>
+            {slabMsg && <span className="text-[12px] text-gray-600">{slabMsg}</span>}</>); })()}
         <span className="text-[12px] text-gray-500">ผ่าน {rows.filter((x) => x.r && x.ok).length}/{rows.filter((x) => x.r).length} · ชี้แถว = กระพริบบนแปลน / 3D · คลิกแถว = ไปชั้นนั้น</span></div>
       <table className="w-full border-collapse text-[12px]"><thead><tr className="border-b border-gray-200 text-left text-[11px] text-gray-500">{[...(slabAll ? ["ชั้น"] : []), "แผ่น", "ชนิด", "ช่วง (ม.)", "ขอบต่อเนื่อง", "หนา (ม.)", "ขนาดเหล็ก", "เหล็กแต่ละตำแหน่ง (ต้องการ As ซม.²/ม.)", "ผล"].map((h) => <th key={h} className="px-1 py-1 font-medium">{h}</th>)}</tr></thead>
         <tbody>{rows.map((x) => { const f = frame.floors[x.k], at = where(x); return (

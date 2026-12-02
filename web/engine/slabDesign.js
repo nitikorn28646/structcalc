@@ -117,3 +117,31 @@ export function autoStair(st, H, Lr, mat, sm = {}) { mat = designMat(mat);
   if (patch.t === undefined) notes.push("ไม่มีความหนาถึง 25 ซม. ที่ผ่าน — ลดช่วงบันได (เพิ่มคานรับ / ชานพัก)");
   return { patch, notes };
 }
+
+// "จัดพื้นอัตโนมัติ" (user 2026-12-02 after P6 t 0.09 + RB6 @0.04 failed): for each cast slab (S) panel the thinnest thickness (0.10 → 0.20 m, 1 cm
+// steps) and the lightest bar (RB 6 / RB 9 / DB 10 / DB 12) that passes every check of the diff-tested strip design with every spacing ≥ sMin
+// (0.10 m — closer bars are hard to place and to concrete); the first bar of the list that passes at that thickness is taken. Self weight follows t inside the slab engine. keys = panels to do (null = all S panels).
+// → { patch: {key: {t, bar}}, rows: [{key, name, from, to, ok}] }
+export const AUTO_SLAB = { t0: 0.10, t1: 0.20, bars: ["RB 9", "DB 10", "DB 12"], sMin: 0.10 }; // bars in order of preference (RB 9 = the usual slab bar)
+export function autoSlabs(an, floor, mat, keys = null, o = AUTO_SLAB) {
+  const patch = {}, rows = [], cur = designSlabs(an, floor, mat);
+  for (const pn of an.panels) {
+    if (pn.open || pn.stairWell || !(pn.t > 0) || pn.st !== "S" || (keys && !keys.includes(pn.key))) continue;
+    const was = cur.find((x) => x.key === pn.key); let best = null;
+    for (let t = o.t0; t <= o.t1 + 1e-9 && !best; t = +(t + 0.01).toFixed(2)) {
+      for (const bar of o.bars) {
+        if (best) break;
+        const an2 = { ...an, panels: an.panels.map((p) => (p.key === pn.key ? { ...p, t } : p)), cants: [] };
+        const fl2 = { ...floor, panels: { ...floor.panels, [pn.key]: { ...(floor.panels?.[pn.key] ?? {}), t, bar } } };
+        const row = designSlabs(an2, fl2, mat).find((x) => x.key === pn.key);
+        if (!row?.ok) continue;
+        const ss = [...String(row.text).matchAll(/@\s*([\d.]+)/g)].map((m) => +m[1]);
+        if (!ss.length || Math.min(...ss) < o.sMin - 1e-9) continue;
+        best = { t, bar, text: row.text };
+      }
+    }
+    if (best) patch[pn.key] = { t: best.t, bar: best.bar };
+    rows.push({ key: pn.key, name: was?.name, from: was ? `${pn.t.toFixed(2)} · ${was.text ?? ""}` : "", to: best ? `${best.t.toFixed(2)} · ${best.text}` : "ไม่พบ (หนาถึง 0.20 ม. ยังไม่ผ่าน — เพิ่มคานซอย)", ok: !!best, wasOk: !!was?.ok });
+  }
+  return { patch, rows };
+}

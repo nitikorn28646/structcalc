@@ -15,6 +15,11 @@ export const STD_PILE_TYPES = [
   { name: "F2", n: 1, pile: "S-22", t: 0.5, Df: 1.2, k: 3, w: 0.5, bar: "DB 12", nb: 5, barS: "DB 12", nbS: 5, cap: "down", std: true },
   { name: "F3", n: 1, pile: "S-26", t: 0.5, Df: 1.2, k: 3, w: 0.7, bar: "DB 12", nb: 8, barS: "DB 12", nbS: 8, cap: "down", std: true },
   { name: "F4", n: 2, pile: "S-18", t: 0.5, Df: 1.2, k: 0.7 / 0.18, w: 0.7, len: 1.4, bar: "DB 16", nb: 6, barS: "DB 12", nbS: 11, std: true }, // user 2026-12-01 option ก: 6 DB16 / 11 DB12 (drawing had 5 / 9 = below minimum steel)
+  // user 2026-12-02 "เพิ่มไทป์มาตรฐาน F5 คือ 2-S22 และ F6 คือ 2-S26": spacing ≈ 3.6–3.5 D (0.80 / 0.90 m), cap = F4's layout; t and bars = the lightest that
+  // pass every check incl. minimum steel (bearing aside) at 90 % of the two piles' safe load, for f'c 240 / F 0.45 AND f'c 173 / F 0.375 (law mode); the same
+  // search gives F4's 6 DB16 / 11 DB12 — sizes chosen here, not from a drawing
+  { name: "F5", n: 2, pile: "S-22", t: 0.5, Df: 1.2, k: 0.8 / 0.22, w: 0.8, len: 1.6, bar: "DB 16", nb: 6, barS: "DB 12", nbS: 12, std: true },
+  { name: "F6", n: 2, pile: "S-26", t: 0.5, Df: 1.2, k: 0.9 / 0.26, w: 0.9, len: 1.8, bar: "DB 16", nb: 7, barS: "DB 12", nbS: 14, std: true },
 ];
 
 // a standard type for a group: the first (cheapest by piles, then concrete) that passes every column; bearing under the pier is reported, not a
@@ -23,7 +28,10 @@ function stdFor(frame, dems, piles) {
   const fo = { ...(frame.footing ?? DEFAULT_FOOTING), soil: frame.soil, utilMax: frame.footUtil, ...(frame.pileLoads ? { pileLoads: frame.pileLoads } : {}) };
   const order = STD_PILE_TYPES.filter((t) => piles.includes(t.pile));
   const passAll = (t) => { let gov = null; for (const dm of dems) { let d; try { d = designFooting(Math.max(dm.P, 1), dm.lv, frame.mat, { ...fo, fixed: t }, dm.Mx ?? 0, dm.My ?? 0); } catch { return null; }
-    const ok = d?.r && !d.error && (d.ok || (d.r.bearingOk === false && Object.entries(d.r).every(([k, v]) => !k.endsWith("Ok") || v !== false || k === "bearingOk" || (d.n === 1 && (k === "ancOk" || k === "perimOk")))));
+    // every cap check except the bearing under the pier (reported, not a reason to skip); 1-pile caps: no anchorage / perimeter (as before).
+    // Explicit list (2026-12-02): a filter on keys ending in "Ok" missed AsOkL / AsOkS → a standard below minimum steel could pass when bearing failed
+    const R = d?.r, need = ["pileOk", "dOk", "vOk", "vpOk", "vppOk", "AsOkL", "AsOkS", "limOk", ...(d?.n === 1 ? [] : ["perimOk", "ancOk"])];
+    const ok = R && !d.error && need.every((k) => R[k] !== false);
     if (!ok) return null; gov ??= d; } return gov; };
   const cost = (d) => d.n * 3000 * ((PILES[d.pile]?.b ?? 0.18) / 0.18) ** 2 + d.r.Bx * d.r.By * (d.inp?.t ?? 0.5) * 2500;
   let best = null;
@@ -73,7 +81,7 @@ export function generatePileTypes(frame, res, k, piles = PILE_AUTO, opt = {}) {
 export function applyPileTypes(frame, gen) {
   const types = frame.footTypes ?? [], pick = frame.footPick ?? {};
   const keep = types.map((t, i) => [t, i]).filter(([t]) => !t.autoPile), map = Object.fromEntries(keep.map(([, i], j) => [i, j]));
-  // standard types keep their own name (F1–F4) when no kept type has it; the others take the next free F…
+  // standard types keep their own name (F1–F6) when no kept type has it; the others take the next free F…
   const used = new Set(keep.map(([t]) => t.name)), names = gen.types.map((t) => (t.std && t.name && !used.has(t.name) ? (used.add(t.name), t.name) : null));
   for (let i = 1, g = 0; g < names.length; g++) if (!names[g]) { while (used.has(`F${i}`)) i++; names[g] = `F${i}`; used.add(names[g]); }
   const footTypes = [...keep.map(([t]) => t), ...gen.types.map((t, g) => ({ ...t, name: names[g] }))];
