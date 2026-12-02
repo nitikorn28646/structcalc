@@ -8,7 +8,7 @@ import { LAW_FC } from "../engine/lawMat.js";
 
 const KEY = "structcalc.standard";
 // what a standard carries: criteria + the type lists the engineer reuses on every job
-const PART = ["mat", "soil", "footUtil", "colMethod", "analysis", "baseFixity", "freeTop", "wallTypes", "beamTypes", "colTypes", "footTypes", "pileLoads", "loadLib"];
+const PART = ["mat", "soil", "footUtil", "colMethod", "analysis", "baseFixity", "freeTop", "colSlender", "wallTypes", "beamTypes", "colTypes", "footTypes", "pileLoads", "loadLib"];
 export const loadStandard = () => { try { return JSON.parse(localStorage.getItem(KEY)) ?? null; } catch { return null; } };
 export const applyStandard = (frame, std = loadStandard()) => (std ? { ...frame, ...Object.fromEntries(PART.filter((k) => std[k] !== undefined).map((k) => [k, std[k]])), mat: { ...frame.mat, ...std.mat } } : frame);
 
@@ -68,6 +68,7 @@ export function DesignCriteria({ frame, set, setMat }) {
         <List>
           <SetRow label="แรงออกแบบคาน" wide unit=""><S value={frame.analysis ?? "envelope"} onChange={(v) => set("analysis", v)} options={[["envelope", "มากสุดของคานต่อเนื่อง / โครง 3 มิติ"], ["continuous", "คานต่อเนื่อง"]]} /></SetRow>
           <SetRow label="แรงออกแบบเสา" wide unit=""><S value={frame.colMethod ?? "axial"} onChange={(v) => set("colMethod", v)} options={[["axial", "แรงอัด + เยื้องศูนย์ขั้นต่ำ"], ["frame", "รวมโมเมนต์โครง 3 มิติ"]]} /></SetRow>
+          <SetRow label="ความชะลูดเสา" sub={(frame.colSlender ?? "aci") === "wsd" ? "Lu/B ≤ 15 ถือเป็นเสาสั้น ไม่ตรวจการเซของชั้น — วิศวกรยืนยันว่าอาคารมีส่วนยึดด้านข้างพอ (เช่นผนังก่อเต็มช่อง)" : "ชั้นที่ Q > 0.05 ถือว่าเซได้ ใช้ความยาวประสิทธิผล k·Lu (ปลอดภัยกว่า)"} wide unit=""><S value={frame.colSlender ?? "aci"} onChange={(v) => set("colSlender", v)} options={[["aci", "ตรวจการเซของชั้น (ACI Q)"], ["wsd", "ตาม Excel / ว.ส.ท. (L/B ≤ 15 = เสาสั้น)"]]} /></SetRow>
           <SetRow label="หัวเสาที่ไม่มีคานยึด" wide unit=""><S value={frame.freeTop ?? "braced"} onChange={(v) => set("freeTop", v)} options={[["braced", "ยึดด้วยโครงหลังคา k = 1"], ["cantilever", "เสายื่น k = 2 (ไม่มีอะไรยึดหัวเสา)"]]} /></SetRow>
         </List>
       </Panel>

@@ -1021,3 +1021,7 @@ INFO → NOTES (2026-12-02, user "อันไหนที่แจ้งให�
 stability index Q > 0.05 (columns already reduced; failing columns warn on their own) and "มุมคานไม่มีเสา" when the 3D frame is used (rigid corner;
 the floor's list says "หมายเหตุ: …"). Red warnings = things to fix. User's _u5 (latest file, client data, git-ignored): warnings 5 → 2 (planted columns on
 B1A / B4A); beams 54/65, columns 38/48 (floor-1 20×20 at f'c 170 / F 0.375), footing F2 (6.5, 9.5) 24.3 t > 22 t — re-run the auto types.
+COLUMN SLENDERNESS SETTING (2026-12-02, user option ข after "มันไม่ถือเป็นเสายาวไม่ใช่หรอ" — Lu/B 2.4/0.2 = 12 < 15 but the storey Q 0.071 made it slender):
+frame.colSlender "aci" (default, unchanged = colStability Q / k / R) | "wsd" (Excel / ว.ส.ท. rule only: slenderOf → null → column.js sheet path, Lu/B ≤ 15
+short; storeys taken as braced, the engineer confirms; the sway Q line says so, as a note). Step 0 "ความชะลูดเสา" (saved in the standard), report column note
+states the method. User's _u5: aci floor-1 8/18 (max 143 %), wsd 18/18 (max 82 %), all 48/48. colstab-check 22/22.

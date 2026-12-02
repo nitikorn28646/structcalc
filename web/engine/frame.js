@@ -357,7 +357,9 @@ const loadSets = (c) => [{ name: "D+L", P: c.Pd ?? c.Pbot, M: c.M3 ?? {} }, ...(
   ...(c.combos ?? []).map((x) => ({ name: x.name, P: x.N, M: { Mx: x.Mx, My: x.My } }))];
 // slenderness context per analysed column (WeakMap: not part of the results, nothing circular is saved)
 const STAB = new WeakMap();
-const slenderOf = (frame, c, lv) => { const ctx = STAB.get(c); return ctx ? columnSlender(frame, ctx.res, ctx.stab, { ...c, lv }) : null; };
+// frame.colSlender (user 2026-12-02, option ข): "aci" (default) = storey stability index Q decides sway → k from the alignment chart (colStability.js) |
+// "wsd" = the Excel / ว.ส.ท. rule only (Lu/B ≤ 15 = short column, else the sheet's case 2; the storey is taken as braced — the engineer confirms it)
+const slenderOf = (frame, c, lv) => { if (frame.colSlender === "wsd") return null; const ctx = STAB.get(c); return ctx ? columnSlender(frame, ctx.res, ctx.stab, { ...c, lv }) : null; };
 
 // column types per stack: fixed (frame.colPick) or the lightest type whose sections pass at every level
 // one column (a result of analyzeFrame) checked with a level section lv under every load combination: the governing check
@@ -547,7 +549,8 @@ export function analyzeFrame(frame) { frame = lawFrame(frame);
       }
       // live-load patterns (frame method): consistent (N, Mx, My) per pattern, first order
       if (colFrame) { try { const ps = columnPatternSets(f3); for (const c of g.cols) c.sets = ps.get(`${c.floor}|${c.i}`) ?? null; } catch (err) { g.warnings.push(`pattern น้ำหนักจรของเสา: ${err.message}`); } }
-      for (const s of stability.storeys) if (s.sway) g.warnings.push(`${s.name}: ดัชนีเสถียรภาพ Q = ${s.Q.toFixed(3)} > 0.05 (${s.combo}) — ชั้นเซได้ (sway): เสาลดกำลังด้วย R ตามความยาวประสิทธิผล k·Lu (วิธี UNVERIFIED)`);
+      if (frame.colSlender === "wsd") { for (const s of stability.storeys) if (s.sway) g.warnings.push(`${s.name}: ดัชนีเสถียรภาพ Q = ${s.Q.toFixed(3)} > 0.05 — ชั้นเซได้ตาม ACI แต่ตั้งค่าความชะลูดเสาแบบ Excel / ว.ส.ท. (Lu/B ≤ 15 = เสาสั้น) ไว้ — วิศวกรยืนยันว่าอาคารมีส่วนยึดด้านข้างพอ`); }
+      else for (const s of stability.storeys) if (s.sway) g.warnings.push(`${s.name}: ดัชนีเสถียรภาพ Q = ${s.Q.toFixed(3)} > 0.05 (${s.combo}) — ชั้นเซได้ (sway): เสาลดกำลังด้วย R ตามความยาวประสิทธิผล k·Lu (วิธี UNVERIFIED)`);
     }
     stacks = designColumns(frame, g.cols);
   }

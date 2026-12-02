@@ -39,4 +39,11 @@ const sl = r.columns.map((x) => x.check?.slender).filter(Boolean);
 ck(sl.length === r.columns.length && sl.every((s) => s.R <= s.Rold + 1e-12), "every column: R used ≤ R of the previous rule (no safety lowered)", `${sl.length} columns`);
 const q2 = r.stability?.storeys?.[1]?.Q; ck(Math.abs(q2 - 0.0643) < 0.03 * 0.0643, "Q Yasothon ชั้น 2 = independent audit", `${q2?.toFixed(4)} vs 0.0643`);
 ck(r.stability.storeys[1].sway && !r.stability.storeys[0].sway, "ชั้น 2 sway, คานคอดิน non-sway");
+{ // frame.colSlender "wsd" (user 2026-12-02): the Excel / ว.ส.ท. rule only — no storey Q; Lu/B ≤ 15 → R = 1; "aci" (default) unchanged
+  const rw = analyzeFrame({ ...pj.frame, colSlender: "wsd" }), all = rw.columns.filter((x) => x.check?.r);
+  ck(all.every((x) => !x.check.slender), "colSlender wsd: no ACI slenderness object on any column (sheet rule only)");
+  const shortCols = all.filter((x) => (x.Leff ?? x.Lu ?? x.L) * 100 / Math.min(x.lv.Bx, x.lv.By) <= 15 && !x.free);
+  ck(shortCols.length > 0 && shortCols.every((x) => x.check.r.slender === false), "colSlender wsd: Lu/B ≤ 15 → not slender (sheet case 1, no length reduction)", `${shortCols.length} columns`);
+  ck(rw.columns.filter((x) => x.ok).length >= r.columns.filter((x) => x.ok).length, "wsd never fails more columns than aci");
+}
 console.log(`${res.filter(Boolean).length}/${res.length}`); if (!res.every(Boolean)) process.exitCode = 1;
