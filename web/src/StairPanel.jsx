@@ -55,7 +55,8 @@ export function stairResize(st, B, Lr) {
 }
 const FOOT = { beam: ["วางบนคานชั้นล่าง", "text-green-700"], panel: ["ไม่มีคาน → กระจายลงแผ่นพื้นชั้นล่าง", "text-[#b54708]"], ground: ["ลงดิน (ไม่เข้าคาน)", "text-gray-600"], none: ["ไม่มีคานหรือพื้นรับ — น้ำหนักส่วนนี้ไม่เข้าโครงสร้าง", "text-red-600"], pending: ["ลงชั้นล่าง", "text-gray-600"] };
 
-export function StairInputs({ st, set, H, r0, mat, onLandingBeam, zTop = null, Hmax = H, riseNote = "" }) {
+export function StairInputs({ st, set, H, r0, mat, onLandingBeam, onFit = null, onLandingLevel = null, zTop = null, Hmax = H, riseNote = "" }) {
+  const [fitMsg, setFitMsg] = useState(null);
   const [auto, setAuto] = useState(null);
   const n = (k, label, unit, step, def) => <Field label={label} unit={unit}><NumberInput value={st[k] ?? def} step={step} onChange={(v) => set({ [k]: v })} /></Field>;
   const g = stairGeom(st, H, r0);
@@ -87,12 +88,29 @@ export function StairInputs({ st, set, H, r0, mat, onLandingBeam, zTop = null, H
       <Sub>รูปทรง (ขึ้นสูง {fmt(H, 2)} ม.)</Sub>
       {/* user 2026-11-19: type the riser OR the number of risers, the tread OR the run — the other one follows (H = storey height) */}
       {n("riser", "ลูกตั้ง", "m", "0.005", 0.17)}
-      <Field label="จำนวนลูกตั้ง" unit="ขั้น"><Commit value={g.n} step="1" onCommit={(v) => { const k = Math.max(2, Math.min(Math.floor(H / 0.051), Math.round(v))); set({ riser: +(H / k).toFixed(5) }); }} /></Field>
+      <Field label="จำนวนลูกตั้ง" unit="ขั้น"><Commit value={g.n} step="1" onCommit={(v) => { const k = Math.max(2, Math.min(Math.floor(H / 0.051), Math.round(v))); set({ riser: +(H / k).toFixed(5), ...(st.kind === "landing" ? { n1: undefined, n2: undefined, s1: undefined, s2: undefined } : {}) }); }} /></Field>
       {n("tread", "ลูกนอน", "m", "0.005", 0.25)}
       <Field label={g.flights > 1 ? "ยาวแนวราบ ต่อช่วงบันได" : "ยาวแนวราบ"} unit="m"><Commit value={+g.runNeed.toFixed(3)} step="0.05" onCommit={(L) => { if (g.perFlight > 1 && L > 0) set({ tread: +Math.max(0.101, L / (g.perFlight - 1)).toFixed(4) }); }} /></Field>
       <p className="col-span-2 -mt-2 text-[11px] text-gray-500">ใส่ช่องไหนก็ได้ อีกช่องคำนวณให้: ลูกตั้ง = ความสูงชั้น ÷ จำนวนลูกตั้ง · ยาวแนวราบ = ลูกนอน × {g.perFlight - 1} ({g.perFlight} ลูกตั้ง{g.flights > 1 ? " ต่อช่วง" : ""}, ขั้นบนสุดคือพื้นชั้นบน)</p>
       {n("t", "ท้องบันไดหนา", "m", "0.01", 0.12)}
       {st.kind === "landing" ? n("landingL", "ชานพักยาว", "m", "0.1", 1.2) : <div />}
+      {st.kind === "landing" && (() => { // U stair: own riser count per flight (user 2026-12-02, option ก — one riser, one tread)
+        const LF = r0?.flights, nDef1 = Math.ceil(g.n / 2), n1 = st.n1 >= 2 ? st.n1 : nDef1, n2 = st.n2 >= 2 ? st.n2 : g.n - nDef1;
+        const setN = (a, b) => { const A = Math.max(2, Math.round(a)), B2 = Math.max(2, Math.round(b)); set({ n1: A, n2: B2, riser: +(H / (A + B2)).toFixed(5) }); };
+        return (<>
+          <Sub>แบ่งขั้น 2 ช่วง (ลูกตั้ง / ลูกนอนเท่ากันทุกขั้น)</Sub>
+          <Field label="ช่วงที่ 1: ชั้นล่าง → ชานพัก" unit="ลูกตั้ง"><Commit value={n1} step="1" onCommit={(v) => setN(v, n2)} /></Field>
+          <Field label="ช่วงที่ 2: ชานพัก → ชั้นบน" unit="ลูกตั้ง"><Commit value={n2} step="1" onCommit={(v) => setN(n1, v)} /></Field>
+          {onFit && <div className="col-span-2"><button onClick={() => { const f = onFit(); if (f?.patch) { set(f.patch); setFitMsg(f); } else setFitMsg({ error: f?.error ?? "ไม่พบคาน" }); }} className="inline-flex items-center gap-1 rounded-md bg-brand-500 px-2.5 py-1 text-[12px] font-medium text-white hover:bg-brand-600">ปรับตามคาน</button>
+            <span className="ml-2 text-[11px] text-gray-500">หาจำนวนขั้นให้ตีนบันไดช่วงที่ 1 อยู่บนคานชั้นล่าง และหัวบันไดช่วงที่ 2 อยู่บนคานชั้นนี้</span>
+            {fitMsg && <p className="mt-1 text-[11px] text-gray-600">{fitMsg.error ? <span className="text-red-600">{fitMsg.error}</span> : <>คานตีนบันไดห่างขอบ {fitMsg.s1 != null ? `${fmt(fitMsg.s1, 2)} ม.` : "— ไม่พบ (ใช้ขอบช่อง)"} · คานหัวบันได {fitMsg.s2 != null ? `${fmt(fitMsg.s2, 2)} ม.` : "— ไม่พบ (ใช้ขอบช่อง)"} → {fitMsg.n1} + {fitMsg.n2} ลูกตั้ง × {fmt(fitMsg.R, 3)} · ลูกนอน {fmt(fitMsg.T, 3)} · ต่างจากคาน {fmt(fitMsg.e1 * 100, 0)} / {fmt(fitMsg.e2 * 100, 0)} ซม.</>}</p>}</div>}
+          {LF?.split && <p className="col-span-2 rounded-md bg-gray-50 px-2 py-1.5 text-[12px] tabular-nums text-gray-700 ring-1 ring-gray-200">
+            ช่วงที่ 1: {LF.n1} ลูกตั้ง · ยาว {fmt(LF.need1, 2)} ม. (คาน → ชานพัก {fmt(LF.L1, 2)}) · เริ่มห่างขอบช่อง {fmt(LF.s1, 2)} ม.<br />
+            ช่วงที่ 2: {LF.n2} ลูกตั้ง · ยาว {fmt(LF.need2, 2)} ม. (คาน → ชานพัก {fmt(LF.L2, 2)}) · เริ่มห่างขอบช่อง {fmt(LF.s2, 2)} ม.<br />
+            ชานพักสูง {LF.n1} × {fmt(LF.R, 3)} = <b>{fmt(LF.zLand, 2)} ม.</b> จากพื้นล่าง
+            {onLandingLevel && <> · <button onClick={() => onLandingLevel(+LF.zLand.toFixed(2))} className="font-medium text-brand-600 underline">ตั้งคานชานพักที่ระดับนี้</button></>}</p>}
+          {!LF?.split && <p className="col-span-2 -mt-1 text-[11px] text-gray-500">ยังไม่ได้แบ่ง: สองช่วงยาวเท่ากันเต็มช่อง — ใส่จำนวนลูกตั้งแต่ละช่วง หรือกด "ปรับตามคาน"</p>}
+        </>); })()}
       {st.kind === "landing" && onLandingBeam && <div className="col-span-2"><button onClick={onLandingBeam} className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-left text-[12px] font-medium text-brand-600 ring-1 ring-brand-300 hover:bg-brand-50">+ สร้างคานชานพักที่ระดับ {fmt(H / 2, 2)} ม. (ขอบชานพัก ต่อถึงเสาที่ใกล้สุด)</button></div>}
       {st.kind === "landing" && <div className="col-span-2"><Field label="คานรับชานพัก"><Select value={st.landingTo ?? ""} onChange={(v) => set({ landingTo: v || undefined })} options={[["", "อัตโนมัติ — คานชานพัก (ระดับกลางชั้น) ถ้าวาดไว้ ไม่มีก็ฝากคานชั้นล่าง"], ["mid", "คานชานพักระดับกลางชั้น"], ["below", "ฝากคานชั้นล่าง"], ["this", "ฝากคานชั้นนี้"]]} /></Field></div>}
       <p className="col-span-2 rounded-md bg-gray-50 px-2 py-1.5 text-[12px] tabular-nums text-gray-700 ring-1 ring-gray-200 dark:bg-white/[0.03]">{g.n} ลูกตั้ง × {fmt(g.Ra, 3)} ม. · {g.flights} ช่วงบันได ช่วงละ {g.perFlight} ขั้น · ต้องการยาว {fmt(g.runNeed, 2)} ม. (ช่องที่วาด {fmt(g.runAvail, 2)} ม.)</p>

@@ -42,20 +42,24 @@ export function stairSections(frame, res, k, si, opt = {}) {
   const main = row?.r?.mainText ?? `${st.mainBar ?? "DB 12"} @ 0.15`, temp = row?.r?.tempText ?? "RB 9 @ 0.20";
   const lvName = (n) => String(n ?? "").replace(/\s*[+−-]?\d+\.\d+\s*$/, ""), E = stairEdges(st), zTop = elevations(frame)[k], zFoot = zTop - H;
   const head = beamUnder(frame, res, k, E.end) ?? { name: "", b: 0.2, h: 0.4, bars: { d: 0.012, top: 2, bot: 2 } };
-  const footB = r0?.foot === "beam" && k > 0 ? beamUnder(frame, res, k - 1, E.start) : null;
+  const s1 = r0?.flights?.split ? r0.flights.s1 : 0, ax0 = st.up?.[1] ?? "x", sg0 = st.up?.[0] === "-" ? -1 : 1;
+  const footB = r0?.foot === "beam" && k > 0 ? beamUnder(frame, res, k - 1, E.start.map((p) => (ax0 === "x" ? [p[0] + sg0 * s1, p[1]] : [p[0], p[1] + sg0 * s1]))) : null;
   const foot = r0?.foot === "beam" ? "beam" : r0?.foot === "panel" ? "panel" : r0?.foot === "none" ? "none" : "ground";
   const t = st.t ?? 0.12, tag = opt.tag ?? stairTag(frame, k, si), below = k > 0 ? lvName(frame.floors[k - 1].name) : "ดิน";
   const base = { R: g.Ra, T: g.T, t, cover, main, temp, stepBar: temp, slabT: fl.t > 0 ? fl.t : 0.1, footBeam: footB ?? { b: 0.2, h: 0.4, name: "" } };
   if (st.kind === "landing") {
-    const n1 = Math.ceil(g.n / 2), n2 = g.n - n1, zL = zFoot + n1 * g.Ra;
+    // own riser counts per flight (an.stairs[i].flights, user 2026-12-02): each flight's low end at its own line (s1 / s2 from the start edge)
+    const F = r0?.flights?.split ? r0.flights : null, n1 = F ? F.n1 : Math.ceil(g.n / 2), n2 = F ? F.n2 : g.n - n1, zL = zFoot + n1 * (F ? F.R : g.Ra);
+    const ax = st.up?.[1] ?? "x", sg = st.up?.[0] === "-" ? -1 : 1, shift = (e, d) => e.map((p) => (ax === "x" ? [p[0] + sg * d, p[1]] : [p[0], p[1] + sg * d]));
+    if (F) { E.start = shift(E.start, F.s2); }
     // U-stair: flight 2 comes back and arrives over the START edge on this floor (engine/floor.js: half of the start edge → this floor)
     const landF = beamUnder(frame, res, k, E.end, true), landB = landF ?? { name: "ชานพัก", b: 0.15, h: 0.35, bars: { d: 0.012, top: 2, bot: 2 } };
     const headF = beamUnder(frame, res, k, E.start), head2 = headF ?? head;
     const note = [!landF && "ยังไม่ได้วาดคานชานพักในโครงสร้าง — รูปใช้ขนาดสมมติ 15×35 (น้ำหนักชานพักฝากตามที่ตั้งไว้ในแผงบันได)", !headF && !beamUnder(frame, res, k, E.end) && "ไม่พบคานหัวบันได — รูปใช้ขนาดสมมติ 20×40"].filter(Boolean).join(" · ");
     return [
-      { title: `รูปตัดบันได ${tag} ช่วงที่ 1`, note, model: stairDetailModel({ ...base, n: n1, Lt: Math.max(0.6, g.land || 1.0), tl: Math.max(t, 0.12), head: landB, foot: footB ? "beam" : foot,
+      { title: `รูปตัดบันได ${tag} ช่วงที่ 1`, note, model: stairDetailModel({ ...base, R: F ? F.R : g.Ra, n: n1, Lt: Math.max(0.6, g.land || 1.0), tl: Math.max(t, 0.12), head: landB, foot: footB ? "beam" : foot,
         zFoot, zTop: zL, footLevelName: `ระดับต้นบันได (${below})`, topLevelName: "ระดับพื้นชานพักบันได", title: `รูปตัดบันได ${tag} ช่วงที่ 1` }) },
-      { title: `รูปตัดบันได ${tag} ช่วงที่ 2`, note, model: stairDetailModel({ ...base, n: Math.max(2, n2), Lt: 0, head: head2, foot: "beam", footBeam: landB,
+      { title: `รูปตัดบันได ${tag} ช่วงที่ 2`, note, model: stairDetailModel({ ...base, R: F ? F.R : g.Ra, n: Math.max(2, n2), Lt: 0, head: head2, foot: "beam", footBeam: landB,
         zFoot: zL, zTop, footLevelName: "ระดับพื้นชานพักบันได", topLevelName: `ระดับ${lvName(fl.name)}`, title: `รูปตัดบันได ${tag} ช่วงที่ 2` }) },
     ];
   }

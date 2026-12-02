@@ -98,6 +98,14 @@ export function Stair({ st, raw = {}, zb, zt, color }) {
   const U = ax === "x" ? [sg, 0, 0] : [0, 0, -sg], V = ax === "x" ? [0, 0, -1] : [1, 0, 0];
   const at = (s, r, z) => { const px = ax === "x" ? (sg > 0 ? x0 + s : x1 - s) : x0 + r, py = ax === "x" ? y0 + r : sg > 0 ? y0 + s : y1 - s; return [px, z, -py]; };
   const steps = (rise) => Math.max(2, Math.round(rise / R0));
+  if (st.kind === "landing" && st.flights?.split) { // own riser count per flight: flight k from its low end s_k, landing at n1·R
+    const F = st.flights, zm = zb + Math.min(F.zLand, H - 0.05), lc = at(L - F.Ll / 2, B / 2, zm - t / 2);
+    return (<group>
+      <Flight origin={at(F.s1, 0, zb)} u={U} v={V} run={F.L1} rise={zm - zb} n={F.n1} t={t} w={B / 2} color={color} />
+      <Flight origin={at(L - F.Ll, B, zm)} u={U.map((x) => -x)} v={V.map((x) => -x)} run={F.L2} rise={zt - zm} n={F.n2} t={t} w={B / 2} color={color} />
+      <mesh position={lc}><boxGeometry args={ax === "x" ? [F.Ll, t, B] : [B, t, F.Ll]} /><meshStandardMaterial color={color} /><Edges color="#667085" /></mesh>
+    </group>);
+  }
   if (st.kind === "landing") {
     const Ll = Math.min(raw.landingL ?? st.landingL ?? 1.2, L * 0.6), Lf = L - Ll, zm = zb + H / 2, n1 = steps(H / 2);
     // landing slab across the far end (top at zm), first flight on r 0…B/2, second flight back on r B/2…B (its run points back)

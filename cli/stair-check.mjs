@@ -56,4 +56,26 @@ for (const [name, st, mid, share] of cases) {
   const par = stairFromLine([1.5, 4], [4.5, 4], box("x", 3, 0).beams); // drawn along the beam: not a stair head
   if (!par.error) bad++; console.log(`${par.error ? "ok  " : "FAIL"} head on a beam parallel to the run → refused (${par.error ?? "-"})`);
 }
+// U stair with its own riser count per flight (user 2026-12-02, option ก: one riser / one tread, flight k = (nk − 1)·T back from the landing):
+// flight 1 low end on a ground beam at y = s1, flight 2 low end on a floor-2 beam at y = s2 (different lines), landing on the mid beam at y = 4
+{
+  const { stairLoads, landingFlights } = await import("../web/engine/floor.js");
+  const fixT = (fl) => ({ ...fl, beams: fl.beams.map((b) => ({ ...b, type: 0 })) });
+  const st = { a: [0, 0], b: [3, 4], up: "+y", kind: "landing", landingL: 1.2, t: 0.15, riser: 0.15, tread: 0.25, finish: 100, live: 300, n1: 11, n2: 10 };
+  const LF = landingFlights(st, 4), gb = fixT(box("GB", 1.5, 0)), f2 = fixT(box("ชั้น 2", 3, 0.12));
+  gb.beams.push({ a: [0, LF.s1], b: [3, LF.s1], type: 0 }); f2.beams.push({ a: [0, LF.s2], b: [3, LF.s2], type: 0 }, { a: [0, 4], b: [3, 4], lvl: 1.65, type: 0 }); f2.stairs = [st];
+  const r = analyzeFrame({ mat, beamTypes: DEFAULT_BEAM_TYPES, colTypes: DEFAULT_COLUMN_TYPES, floors: [gb, f2] }), s0 = r.floors[1].stairs[0];
+  const fromSt = (an, pick) => an.lines.filter(pick).flatMap((l) => l.slab).filter((l) => String(l.from).startsWith("บันได")).reduce((t, l) => t + ((l.wa + l.wb) / 2) * (l.b - l.a), 0);
+  const T = s0.total.DL + s0.total.SDL + s0.total.LL, low1 = fromSt(r.floors[0], () => true), mid = fromSt(r.floors[1], (l) => l.lvl), low2 = fromSt(r.floors[1], (l) => !l.lvl);
+  const { flight, landing } = stairLoads(st), wf = flight.DL + flight.SDL + flight.LL, wl = landing.DL + landing.SDL + landing.LL, B = 3;
+  const far = (Lk) => ((wf * Lk * Lk) / 2 + wl * LF.Ll * (Lk + LF.Ll / 2)) / (Lk + LF.Ll) * B / 2, tot = (wf * (LF.L1 + LF.L2) / 2 + wl * LF.Ll) * B;
+  const checks = [
+    ["flights 2.50 / 2.25 m, low ends at 0.30 / 0.55, landing at 11 × 0.15 = 1.65", LF.split && Math.abs(LF.L1 - 2.5) < 1e-9 && Math.abs(LF.L2 - 2.25) < 1e-9 && Math.abs(LF.s1 - 0.3) < 1e-9 && Math.abs(LF.s2 - 0.55) < 1e-9 && Math.abs(LF.zLand - 1.65) < 1e-9],
+    ["total = hand (flights by their own length + landing)", Math.abs(T - tot) < 1e-6 * tot, `${T.toFixed(0)} / ${tot.toFixed(0)}`],
+    ["every kg reaches a beam (ground beam + landing beam + floor-2 beam)", Math.abs(low1 + mid + low2 - T) < 1e-6 * T, `${low1.toFixed(0)} + ${mid.toFixed(0)} + ${low2.toFixed(0)}`],
+    ["landing beam = hand reactions of the two halves", Math.abs(mid - far(LF.L1) - far(LF.L2)) < 1e-6 * T, `${mid.toFixed(0)} / ${(far(LF.L1) + far(LF.L2)).toFixed(0)}`],
+    ["no 'no beam' warning, design span = longer flight + landing", !r.warnings.some((w) => /บันได.*ไม่มีคาน|ชานพักไม่มีคาน/.test(w)) && Math.abs(s0.Ld - 3.7) < 1e-9],
+  ];
+  for (const [n, c, info] of checks) { if (!c) bad++; console.log(`${c ? "ok  " : "FAIL"} U split: ${n}${info ? ` — ${info}` : ""}`); }
+}
 process.exit(bad ? 1 : 0);

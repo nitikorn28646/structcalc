@@ -21,7 +21,7 @@ import { fmt } from "./beamModel.js";
 import { beamCost, generateBeamTypes, pruneUnusedTypes } from "../engine/beamTypes.js";
 import { assignBeams, beamCounts, beamMode, deleteBeamType, finalizeGenerated, lockBeams, nextTypeName, renumberTypes, unlockBeams } from "../engine/beamAssign.js";
 import { generateColumnTypes } from "../engine/columnTypes.js";
-import { findOverlaps, mergeOverlaps, colKey, colTopOf } from "../engine/floor.js";
+import { findOverlaps, mergeOverlaps, colKey, colTopOf, fitLanding, landingBeamOf } from "../engine/floor.js";
 import { locateWarning } from "./warnLocate.js";
 import { SlabSection, slabRebar } from "./SlabDetail.jsx";
 import LoadCases from "./LoadCases.jsx";
@@ -630,7 +630,10 @@ export function FramePage({ frame, set, dark, roof, res: resIn, step = "frame", 
               <Result className="col-span-2">ยาว {fmt(L, 2)} × สูง {fmt(rw.h, 2)} ม.{wall.gable ? " (เฉลี่ย)" : ""} = {fmt(L * rw.h, 2)} ม.² − ช่องเปิด {fmt(oArea || (L * rw.h * (rw.open ?? 0)) / 100, 2)} ม.²
                 <br /><b className="text-[14px] text-[#b54708]">{fmt(wallLoad(rw, wallTypes), 0)} กก./ม.</b> · {r?.on.length ? `ลงคาน ${r.on.map((o) => (typeof o === "object" ? `แนว ${o.line + 1}` : o)).join(", ")}` : r?.panel ? `กระจายลงแผ่นพื้น ${r.panel}` : "ยังไม่มีคาน/พื้นรับ"}</Result>
             </div>); })()}
-            {stair && <><StairInputs st={stair} set={(p) => setList("stairs", p)} H={stairRiseOf(frame, cur, stair)} Hmax={fl.h} zTop={elevations(frame)[cur]}
+            {stair && <><StairInputs st={stair} set={(p) => setList("stairs", p)} H={stairRiseOf(frame, cur, stair)}
+              onFit={stair.kind === "landing" ? () => { const r0 = an.stairs?.[sel.i]; return r0 ? fitLanding(stair, r0.Lr, stairRiseOf(frame, cur, stair), frame.floors[cur - 1]?.beams ?? [], fl.beams ?? [], landingBeamOf(stair, fl.beams)?.beam.lvl ?? null) : null; } : null}
+              onLandingLevel={stair.kind === "landing" && landingBeamOf(stair, fl.beams) ? (z) => { const { i: bi, beam: lb } = landingBeamOf(stair, fl.beams), old = +lb.lvl; // landing beam + the short posts that end at it
+                setFloor({ beams: fl.beams.map((b, k) => (k === bi ? { ...b, lvl: z } : b)), colTop: Object.fromEntries(Object.entries(fl.colTop ?? {}).map(([key, v]) => [key, Math.abs(v - old) < 1e-3 ? z : v])) }); } : null} Hmax={fl.h} zTop={elevations(frame)[cur]}
               riseNote={stairRiseOf(frame, cur, {}) < fl.h - 1e-6 ? `จากดิน ±0.00 ถึงระดับชั้นนี้ (ไม่ใช่จากโคนเสา)` : "ความสูงชั้น"} r0={an.stairs?.[sel.i]} mat={frame.mat} onLandingBeam={() => {
               // landing edge (far end of the run) extended along its line to the nearest columns of this floor on each side
               const x0 = Math.min(stair.a[0], stair.b[0]), x1 = Math.max(stair.a[0], stair.b[0]), y0 = Math.min(stair.a[1], stair.b[1]), y1 = Math.max(stair.a[1], stair.b[1]);

@@ -13,6 +13,59 @@ export const CONC = 2400; // kg/m³
 export const GROUPS = { DL: ["โครงสร้าง (DL)", "#667085"], SDL: ["ปูผิว/ฝ้า/งานระบบ (SDL)", "#0e9384"], WALL: ["ผนัง", "#b54708"], LL: ["น้ำหนักจร (LL)", "#3e63dd"], SP: ["พิเศษ / จากชั้นบน", "#d6409f"] };
 // riser / tread / waist of a stair, never 0 (user 2026-11-04: a cleared field became 0 → run ÷ 0 = endless step lines, the page crashed)
 export const stairRT = (st) => ({ R: st.riser > 0.05 ? st.riser : 0.17, T: st.tread > 0.1 ? st.tread : 0.25, t: st.t > 0.05 ? st.t : 0.12 });
+// U / L stair with a landing (user 2026-12-02, option ก): flight 1 (floor below → landing) and flight 2 (landing → this floor) each with its own riser
+// count n1 / n2, ONE riser height R and ONE tread T for both; landing at the far end of the opening (depth Ll); flight k runs (nk − 1)·T back from
+// the landing, so its low end sits at s = Lr − Ll − Lk from the start edge (the two low ends may differ — e.g. the ground beam and the floor beam
+// are not on one line). Not set (old files) → both flights fill the opening (split false: the old load path, unchanged).
+export function landingFlights(st, Lr) {
+  const { R, T } = stairRT(st), Ll = Math.min(st.landingL ?? 1.2, Lr), room = Math.max(0, Lr - Ll);
+  if (!(st.n1 >= 2 && st.n2 >= 2)) return { split: false, R, T, Ll, L1: room, L2: room, s1: 0, s2: 0 };
+  // st.s1 / st.s2 = where the low end of each flight sits (its beam, set by "ปรับตามคาน"): the span is beam → landing; else from the step count
+  const need1 = (st.n1 - 1) * T, need2 = (st.n2 - 1) * T, at = (sk, need) => (sk >= 0 && sk < room ? room - sk : Math.min(need, room));
+  const L1 = at(st.s1, need1), L2 = at(st.s2, need2);
+  return { split: true, n1: st.n1, n2: st.n2, R, T, Ll, L1, L2, s1: room - L1, s2: room - L2, zLand: st.n1 * R, need1, need2,
+    short1: need1 > room + 0.005, short2: need2 > room + 0.005, off1: Math.abs(need1 - L1), off2: Math.abs(need2 - L2) };
+}
+// "ปรับตามคาน": the riser counts / tread that put flight 1 on the beam of the floor below and flight 2 on the beam of this floor (beams across
+// the run inside the opening, on each half), with the landing at zLand (the landing beam's level, else H/2). One riser R = H/(n1+n2), one tread T
+// (option ก) → the runs cannot always hit both beams exactly: the best fit (R 0.15–0.20, T 0.22–0.30, 2R+T 0.60–0.65) is returned with its errors.
+// the far (landing) edge of a stair rectangle and the beam inside the storey drawn along it (the landing beam), if any
+export function landingBeamOf(st, beams = []) {
+  const x0 = Math.min(st.a[0], st.b[0]), x1 = Math.max(st.a[0], st.b[0]), y0 = Math.min(st.a[1], st.b[1]), y1 = Math.max(st.a[1], st.b[1]);
+  const ax = st.up?.[1] ?? "x", sg = st.up?.[0] === "-" ? -1 : 1, k = ax === "x" ? 0 : 1, e = ax === "x" ? (sg > 0 ? x1 : x0) : (sg > 0 ? y1 : y0);
+  const i = beams.findIndex((b) => b.lvl > 0 && Math.abs(b.a[k] - e) < 0.02 && Math.abs(b.b[k] - e) < 0.02);
+  return i >= 0 ? { i, beam: beams[i] } : null;
+}
+export function fitLanding(st, Lr, H, belowBeams = [], thisBeams = [], zLand = null) {
+  const x0 = Math.min(st.a[0], st.b[0]), x1 = Math.max(st.a[0], st.b[0]), y0 = Math.min(st.a[1], st.b[1]), y1 = Math.max(st.a[1], st.b[1]);
+  const ax = st.up?.[1] ?? "x", sg = st.up?.[0] === "-" ? -1 : 1, Ll = Math.min(st.landingL ?? 1.2, Lr), room = Lr - Ll;
+  const start = ax === "x" ? (sg > 0 ? x0 : x1) : (sg > 0 ? y0 : y1), w0 = ax === "x" ? y0 : x0, w1 = ax === "x" ? y1 : x1, wm = (w0 + w1) / 2;
+  // a beam across the run (parallel to the start edge) that covers the middle of the half [lo, hi] across the width → its distance from the start edge
+  const across = (beams, lo, hi) => { const mid = (lo + hi) / 2, out = [];
+    for (const b of beams) { if (b.lvl > 0) continue; const k = ax === "x" ? 0 : 1, w = 1 - k;
+      if (Math.abs(b.a[k] - b.b[k]) > 0.01) continue; // not across the run
+      if (Math.min(b.a[w], b.b[w]) > mid + 1e-6 || Math.max(b.a[w], b.b[w]) < mid - 1e-6) continue;
+      const sPos = (b.a[k] - start) * sg; if (sPos > -0.06 && sPos < room - 0.3) out.push(Math.max(0, sPos)); }
+    return out.length ? Math.min(...out) : null; };
+  const s1 = across(belowBeams, w0, wm), s2 = across(thisBeams, wm, w1);
+  const L1 = room - (s1 ?? 0), L2 = room - (s2 ?? 0), zL = zLand ?? H / 2;
+  let best = null;
+  for (let n = Math.ceil(H / 0.2 - 1e-9); n <= Math.floor(H / 0.15); n++) {
+    const R = H / n;
+    for (let n1 = 2; n1 <= n - 2; n1++) {
+      const n2 = n - n1;
+      for (const T0 of [L1 / (n1 - 1), L2 / (n2 - 1)]) {
+        const T = Math.max(0.22, Math.min(0.3, Math.round(T0 / 0.005) * 0.005)), c = 2 * R + T;
+        const e1 = Math.abs((n1 - 1) * T - L1), e2 = Math.abs((n2 - 1) * T - L2), ez = Math.abs(n1 * R - zL);
+        const score = e1 + e2 + 2 * ez + (c < 0.6 - 1e-9 || c > 0.65 + 1e-9 ? 1 : 0) + Math.abs(R - 0.175);
+        if (!best || score < best.score) best = { score, n1, n2, R, T, e1, e2, ez, c };
+      }
+    }
+  }
+  if (!best) return { error: "หาจำนวนขั้นไม่ได้ (ความสูงหรือช่องบันไดไม่พอ)" };
+  return { patch: { n1: best.n1, n2: best.n2, riser: +best.R.toFixed(5), tread: +best.T.toFixed(3), s1: s1 ?? undefined, s2: s2 ?? undefined },
+    s1, s2, L1, L2, zL, ...best };
+}
 export const STAIR_KINDS = { long: "ท้องเรียบ พาดตามยาว", side: "พาดข้าง (คานแม่บันได/ผนัง)", cant: "บันไดยื่น (ยื่นจากด้านข้าง)", landing: "มีชานพัก (รูป U / L)" };
 // stair load on plan (kg/m²): inclined waist t/cosθ + half the step + finish + live
 export function stairLoads(st) {
@@ -749,12 +802,29 @@ export function analyzeFloor(floor, types, mat, extra = [], wallTypes = DEFAULT_
     else if (st.kind === "cant") put(st.side === -1 ? E.sideA : E.sideB, scale(flight, B), "this");
     else if (st.kind === "landing") {
       // U / L: flight 1 up on one half, landing at the far end, flight 2 back on the other half (simple span start → far edge)
-      const Ll = Math.min(st.landingL ?? 1.2, Lr), Lf = Lr - Ll, Rfar = add(scale(flight, (Lf * Lf) / 2 / Lr), scale(landing, (Ll * (Lf + Ll / 2)) / Lr)), Rst = add(scale(flight, Lf - (Lf * Lf) / 2 / Lr), scale(landing, Ll - (Ll * (Lf + Ll / 2)) / Lr));
-      put(half(E.start, 0), Rst, "below"); put(half(E.start, 1), Rst, "this");
-      // the landing edge: a landing beam inside the storey ("mid", default when one is drawn along it), this floor or the floor below
-      const midThere = lines.some((o) => o.lvl && along(o, E.end[0]) !== null && along(o, E.end[1]) !== null);
-      put(E.end, Rfar, st.landingTo === "this" ? "this" : st.landingTo === "below" ? "below" : st.landingTo === "mid" || midThere ? "mid" : "below");
-      total.DL = flight.DL * Lf * B + landing.DL * Ll * B; total.SDL = flight.SDL * Lr * B; total.LL = flight.LL * Lr * B;
+      const LF = landingFlights(st, Lr), midThere = lines.some((o) => o.lvl && along(o, E.end[0]) !== null && along(o, E.end[1]) !== null);
+      const farTo = st.landingTo === "this" ? "this" : st.landingTo === "below" ? "below" : st.landingTo === "mid" || midThere ? "mid" : "below";
+      if (LF.split) {
+        // each half = a simple span from its own low end to the landing edge: flight Lk then landing Ll (per metre of that half's width)
+        const u = ax === "x" ? [sg, 0] : [0, sg], shift = (e, d) => e.map((p) => [p[0] + u[0] * d, p[1] + u[1] * d]);
+        const reac = (Lk) => { const Ls = Lk + LF.Ll, far = add(scale(flight, (Lk * Lk) / 2 / Ls), scale(landing, (LF.Ll * (Lk + LF.Ll / 2)) / Ls));
+          return { far, low: Object.fromEntries(Object.keys(flight).map((g) => [g, flight[g] * Lk + landing[g] * LF.Ll - far[g]])) }; };
+        const r1 = reac(LF.L1), r2 = reac(LF.L2);
+        put(shift(half(E.start, 0), LF.s1), r1.low, "below"); put(shift(half(E.start, 1), LF.s2), r2.low, "this");
+        put(half(E.end, 0), r1.far, farTo); put(half(E.end, 1), r2.far, farTo);
+        { const ml = lines.find((o) => o.lvl && along(o, E.end[0]) !== null && along(o, E.end[1]) !== null);
+          if (ml && Math.abs(ml.lvl - LF.zLand) > 0.02) warnings.push(`${from}: ชานพักอยู่ที่ ${LF.n1} × ${LF.R.toFixed(3)} = ${LF.zLand.toFixed(2)} ม. แต่คานชานพักอยู่ที่ ${(+ml.lvl).toFixed(2)} ม. — ตั้งระดับคานชานพักให้เท่ากัน หรือเปลี่ยนจำนวนขั้นช่วงที่ 1`); }
+        for (const [k, off] of [[1, LF.off1], [2, LF.off2]]) if (off > 0.05) warnings.push(`${from}: ช่วงที่ ${k} ขั้นยาว ${((k === 1 ? LF.need1 : LF.need2)).toFixed(2)} ม. แต่ระยะคาน → ชานพัก ${(k === 1 ? LF.L1 : LF.L2).toFixed(2)} ม. (ต่าง ${off.toFixed(2)}) — ปรับจำนวนขั้น / ลูกนอน หรือกด "ปรับตามคาน"`);
+        if (LF.short1 || LF.short2) warnings.push(`${from}: ช่องบันไดสั้นเกินจำนวนขั้น — ช่วง${LF.short1 ? "ที่ 1" : ""}${LF.short1 && LF.short2 ? " และ" : ""}${LF.short2 ? "ที่ 2" : ""} ต้องการ ${(((LF.short1 ? LF.n1 : LF.n2) - 1) * LF.T).toFixed(2)} ม. แต่มี ${(Lr - LF.Ll).toFixed(2)} ม. (คิดความยาวที่มี)`);
+        for (const g of Object.keys(total)) total[g] = flight[g] * (LF.L1 + LF.L2) * B / 2 + landing[g] * LF.Ll * B;
+      } else {
+        const Ll = Math.min(st.landingL ?? 1.2, Lr), Lf = Lr - Ll, Rfar = add(scale(flight, (Lf * Lf) / 2 / Lr), scale(landing, (Ll * (Lf + Ll / 2)) / Lr)), Rst = add(scale(flight, Lf - (Lf * Lf) / 2 / Lr), scale(landing, Ll - (Ll * (Lf + Ll / 2)) / Lr));
+        put(half(E.start, 0), Rst, "below"); put(half(E.start, 1), Rst, "this");
+        // the landing edge: a landing beam inside the storey ("mid", default when one is drawn along it), this floor or the floor below
+        const midThere = lines.some((o) => o.lvl && along(o, E.end[0]) !== null && along(o, E.end[1]) !== null);
+        put(E.end, Rfar, st.landingTo === "this" ? "this" : st.landingTo === "below" ? "below" : st.landingTo === "mid" || midThere ? "mid" : "below");
+        total.DL = flight.DL * Lf * B + landing.DL * Ll * B; total.SDL = flight.SDL * Lr * B; total.LL = flight.LL * Lr * B;
+      }
     } else { // long: simple span along the run — st.support (user 2026-11-19): "both" = wL/2 to each end (default); "top" / "bottom" = the WHOLE
       // stair load wL onto that end's beam (the other end sends nothing into the frame; the total is kept; the waist is still designed as a span L)
       const sup = st.support === "top" || st.support === "bottom" ? st.support : "both";
@@ -767,7 +837,10 @@ export function analyzeFloor(floor, types, mat, extra = [], wallTypes = DEFAULT_
     }
     return { i, P: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]], kind: st.kind ?? "long", up: st.up ?? "+x", th, Lr, B, total, w: flight.DL + flight.SDL + flight.LL,
       support: (st.kind ?? "long") === "long" ? (st.support === "top" || st.support === "bottom" ? st.support : "both") : null,
-      headOk, foot: down.some((d) => d.si === i) ? "pending" : null }; // foot: set by frame.js from the floor below (beam / panel / none / ground)
+      headOk, foot: down.some((d) => d.si === i) ? "pending" : null,
+      ...(st.kind === "landing" ? (() => { const LF = landingFlights(st, Lr), d = LF.split ? LF.s2 : 0; // the opening this floor needs starts where flight 2 starts
+        const op = ax === "x" ? (sg > 0 ? [x0 + d, y0, x1, y1] : [x0, y0, x1 - d, y1]) : (sg > 0 ? [x0, y0 + d, x1, y1] : [x0, y0, x1, y1 - d]);
+        return { flights: LF, Ld: LF.split ? Math.max(LF.L1, LF.L2) + LF.Ll : Lr, openP: [[op[0], op[1]], [op[2], op[1]], [op[2], op[3]], [op[0], op[3]]] }; })() : {}) }; // foot: set by frame.js from the floor below (beam / panel / none / ground)
   });
   // a panel under a stair is its stair well: the stair replaces that slab
   for (const pn of panels) {
@@ -778,7 +851,7 @@ export function analyzeFloor(floor, types, mat, extra = [], wallTypes = DEFAULT_
     const xs = pn.P.map((q) => q[0]), ys = pn.P.map((q) => q[1]), X0 = Math.min(...xs), X1 = Math.max(...xs), Y0 = Math.min(...ys), Y1 = Math.max(...ys), N = 24;
     for (const st of stairs) {
       let inP = 0, inS = 0;
-      for (let a = 0; a < N; a++) for (let b = 0; b < N; b++) { const q = [X0 + ((a + 0.5) / N) * (X1 - X0), Y0 + ((b + 0.5) / N) * (Y1 - Y0)]; if (!insidePoly(pn.P, q)) continue; inP++; if (q[0] > st.P[0][0] && q[0] < st.P[2][0] && q[1] > st.P[0][1] && q[1] < st.P[2][1]) inS++; }
+      for (let a = 0; a < N; a++) for (let b = 0; b < N; b++) { const q = [X0 + ((a + 0.5) / N) * (X1 - X0), Y0 + ((b + 0.5) / N) * (Y1 - Y0)]; if (!insidePoly(pn.P, q)) continue; inP++; if (q[0] > (st.openP ?? st.P)[0][0] && q[0] < (st.openP ?? st.P)[2][0] && q[1] > (st.openP ?? st.P)[0][1] && q[1] < (st.openP ?? st.P)[2][1]) inS++; }
       if (inP && inS / inP > 0.1) warnings.push(`บันได ${st.i + 1} ทับแผ่นพื้น P${panels.indexOf(pn) + 1} ${Math.round((inS / inP) * 100)} % — แผ่นนี้ยังคิดน้ำหนักพื้นเต็มแผ่น (ซ้ำกับบันได) · วาดคานรอบช่องบันได ให้ช่องบันไดเป็นแผ่นของตัวเอง`);
     }
   }

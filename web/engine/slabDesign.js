@@ -61,8 +61,8 @@ export function designSlabs(an, floor, mat, sm = {}) { mat = designMat(mat);
     const r0 = an.stairs[i];
     if (st.kind === "side" || st.kind === "cant") { out.push({ name: `บันได ${i + 1}`, si: i, kind: "ST", note: st.kind === "side" ? `พาดข้าง ช่วง ${r0.B.toFixed(2)} ม. — ออกแบบเป็นพื้นทางเดียวช่วงสั้น` : "บันไดยื่น — ออกแบบขั้นบันไดยื่นแยก" }); return; }
     try {
-      const rt = stairRT(st), r = stair({ ...base, t: rt.t, riser: rt.R, tread: rt.T, extra: st.finish ?? 100, live: st.live ?? 300, L: r0.Lr, mainBar: st.mainBar ?? sm.stairBar ?? "DB 12", tempBar: bar, fy: sm.stairFy ?? 4000 });
-      out.push({ name: `บันได ${i + 1}`, si: i, kind: "ST", L: r0.Lr, r, text: `${r.mainText} (หลัก) · ${r.tempText}`, ok: r.nOk && r.minTOk && r.dOk && r.VcOk && r.McOk && r.uOk });
+      const rt = stairRT(st), r = stair({ ...base, t: rt.t, riser: rt.R, tread: rt.T, extra: st.finish ?? 100, live: st.live ?? 300, L: r0.Ld ?? r0.Lr, mainBar: st.mainBar ?? sm.stairBar ?? "DB 12", tempBar: bar, fy: sm.stairFy ?? 4000 });
+      out.push({ name: `บันได ${i + 1}`, si: i, kind: "ST", L: r0.Ld ?? r0.Lr, r, text: `${r.mainText} (หลัก) · ${r.tempText}`, ok: r.nOk && r.minTOk && r.dOk && r.VcOk && r.McOk && r.uOk });
     } catch (e) { out.push({ name: `บันได ${i + 1}`, si: i, kind: "ST", note: e.message, ok: false }); }
   });
   // MINIMUM STEEL (audit 2026-11-20, user "ตรวจเช็คการเสริมเหล็กอย่างละเอียด"): the frozen strip design (slab.js, Excel-replicated) caps the main-bar

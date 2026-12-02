@@ -1001,3 +1001,15 @@ free = no beam at that level; warnings: no beam at the top level, a column above
 (column) select "ยอดเสา" = เต็มชั้น | the lvl values of this floor's beams; plan label "เสาสั้น ยอด x"; Frame3D column height = top; report note in
 "เสาตั้งบนคาน". Standing on a beam end below → plantedColumns checks it as usual. User's _u4: posts 1.50 m pass (2.35 t each, landing load no
 longer lost), auto beam types 62/65. cli/shortpost-check.mjs 7/7 (in the gate). Line / point loads still apply at floor level only (not on lvl beams).
+U STAIR PER FLIGHT (2026-12-02, user "บันได U กำหนดขั้นชั้น 1 → ชานพัก และชานพัก → ชั้น 2 ไม่ได้ · คานวางถูกแล้วแต่บันไดไม่ถูก", option ก = one riser, one tread):
+stair (kind landing) n1 / n2 (risers per flight), s1 / s2 (low end of each flight from the start edge = its beam, set by "ปรับตามคาน"). floor.js
+landingFlights(st, Lr) → {split, n1, n2, R, T, Ll, L1, L2 (beam → landing, else (n−1)·T), s1, s2, zLand = n1·R, need/off/short}; not set = old path
+(both flights fill the opening, identical results). Split loads: each half = simple span low end → landing edge (flight Lk + landing Ll): flight 1 low
+end on the floor below at s1 (down), flight 2 low end on this floor at s2, both far reactions on their half of the landing edge; total = flights by
+own length + landing. Warnings: landing level n1·R ≠ landing beam lvl (> 2 cm), run (n−1)T vs beam distance > 5 cm, opening too short. an.stairs[i]
+.flights / .Ld (design span = longer flight + landing → slabDesign) / .openP (the opening this floor needs, from s2 — used by the stair-over-slab check).
+fitLanding(st, Lr, H, belowBeams, thisBeams, zLand) = beams across each half inside the opening → n1, n2, R = H/(n1+n2), T (0.005 steps, 0.22–0.30,
+2R+T soft), best fit with errors; landingBeamOf(st, beams). StairPanel "แบ่งขั้น 2 ช่วง": n1 / n2 (riser follows H/(n1+n2)), "ปรับตามคาน", line per
+flight + landing level + "ตั้งคานชานพักที่ระดับนี้" (landing beam lvl + short posts ending at it). Frame3D, stairSection (ช่วงที่ 1 / 2 with own n, R,
+low-end beams at s1 / s2) and the report stair row use the flights. User's _u4: fit → 9 + 8 risers × 0.176, tread 0.285, flights 2.30 / 2.00 m, landing
+1.59 m (beams at 6.60 / 6.90) → no stair warnings. stair-check 22 (+5 split: hand totals, landing reactions, every kg to a beam).
