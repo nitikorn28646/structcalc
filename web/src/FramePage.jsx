@@ -932,6 +932,7 @@ export function FramePage({ frame, set, dark, roof, res: resIn, step = "frame", 
         <span className={nBeamNG ? "font-semibold text-red-600" : "text-green-600"}>คาน {nBeam - nBeamNG}/{nBeam} ผ่าน</span>
         <span className={nColNG ? "font-semibold text-red-600" : "text-green-600"}>เสา {res.columns.length - nColNG}/{res.columns.length} ผ่าน</span>
         <span>ฐานราก {res.footings.filter((f) => f.ok).length}/{res.footings.length}</span>
+        {(res.incomplete ?? []).length > 0 && <button onClick={() => setDrawer("warn")} className="rounded bg-amber-100 px-1.5 font-semibold text-amber-800" title={res.incomplete.join("\n")}>ผลไม่ครบ ({res.incomplete.length}) — ผ่าน/ไม่ผ่านยังเชื่อไม่ได้</button>}
         <span>แรงที่ฐานรวม {fmt(res.footings.reduce((a, f) => a + f.P, 0) / 1000, 1)} ตัน</span>
         <button onClick={() => setDrawer("warn")} className={res.warnings.length ? "text-red-600" : "text-gray-400"}>⚠ {res.warnings.length} คำเตือน{(res.notes ?? []).length ? ` · ${res.notes.length} หมายเหตุ` : ""}</button>
         <span className="ml-auto text-gray-400">{fl.name} · {an.panels.length} แผ่นพื้น · {an.spans.length} ช่วงคาน</span>

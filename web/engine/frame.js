@@ -436,7 +436,7 @@ function lateralChecks(frame, lat, f3) {
 // (gravity, P-Delta); "continuous" = continuous beams only (as before 2026-11-02)
 export function analyzeFrame(frame) { frame = lawFrame(frame);
   const { beamTypes, mat } = frame, envelope = (frame.analysis ?? "envelope") === "envelope";
-  let g, stacks, f3 = null, minTypes = null, lat = null, stability = null;
+  let g, stacks, f3 = null, minTypes = null, lat = null, stability = null, f3fail = null;
   for (let it = 0; it < 4; it++) {
     g = gravity(frame, minTypes);
     stacks = designColumns(frame, g.cols);
@@ -446,7 +446,7 @@ export function analyzeFrame(frame) { frame = lawFrame(frame);
     }
     lat = lateralLoads(frame, g);
     f3 = frame3dModel(frame, { floors: g.an, columns: g.cols }, lat ? { lateral: { cases: lat.cases, combos: lat.combos } } : {});
-    if (f3.error) { g.warnings.push(`โครง 3 มิติ: ${f3.error} — ใช้ผลคานต่อเนื่อง`); f3 = null; break; }
+    if (f3.error) { g.warnings.push(`โครง 3 มิติ: ${f3.error} — ใช้ผลคานต่อเนื่อง`); f3fail = f3.error; f3 = null; break; }
     // beam types: each drawn (auto) beam must pass with the envelope forces on all its spans
     const next = g.an.map(() => ({}));
     let changed = false;
@@ -693,6 +693,10 @@ export function analyzeFrame(frame) { frame = lawFrame(frame);
   for (const r of planted) if (!r.ok) g.warnings.push(`เสาตั้งบนคาน ${r.stack} (${r.floorName}) บน${r.hostName}${r.beamName ? ` คาน ${r.beamName}` : ""}: ${r.why.join(" · ")}`);
   // a type whose bars cannot be read would be checked with no steel at all: say so instead of a silent NG
   for (const t of beamTypes) for (const k of ["top", "bot", "topX", "botX"]) if (t[k] && !parseBars(t[k])) g.warnings.push(`Type คาน ${t.name}: อ่านเหล็ก "${t[k]}" ไม่ได้ (ใช้รูปแบบ เช่น 2-DB12, 3-RB9) — คิดเป็นไม่มีเหล็ก`);
-  return { floors: g.an, columns: g.cols, stacks, footings, frame3d: f3, lateral, depthJoints: depthJ, planted, stability: stability ? { storeys: stability.storeys } : null, analysis: f3 ? "envelope" : "continuous", notes, warnings: [...new Set(g.warnings)],
+  // results that are NOT complete (2026-12-02, user's file: a floating landing beam made the 3D frame unstable → the app showed every member
+  // passing on the continuous model alone, and the landing load was dropped): StatusSummary marks them INCOMPLETE, the status bar says so
+  const incomplete = [...(f3fail ? [`โครง 3 มิติคำนวณไม่ได้ (${f3fail}) — ผลออกแบบยังไม่รวมแรงจากโครง 3 มิติ`] : []),
+    ...g.an.flatMap((an, k) => (an.warnings ?? []).filter((w) => /ไม่ได้ส่งลงเสา|ไม่ได้เข้าโครงสร้าง/.test(w)).map((w) => `${frame.floors[k]?.name ?? k}: ${w.split(" · ")[0]}`))];
+  return { incomplete, floors: g.an, columns: g.cols, stacks, footings, frame3d: f3, lateral, depthJoints: depthJ, planted, stability: stability ? { storeys: stability.storeys } : null, analysis: f3 ? "envelope" : "continuous", notes, warnings: [...new Set(g.warnings)],
     ok: g.an.every((a) => a.ok) && stacks.every((s) => s.ok) && footings.every((f) => f.ok) && (!lateral || lateral.ok) && planted.every((r) => r.ok) };
 }

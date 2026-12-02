@@ -850,9 +850,9 @@ export function analyzeFloor(floor, types, mat, extra = [], wallTypes = DEFAULT_
   const allowed = (i, t) => minTypes?.[i] == null || typeWeight(t) >= typeWeight(types[minTypes[i]]) - 1e-9;
   const heaviest = (list) => list.reduce((a, b) => (typeWeight(types[b]) > typeWeight(types[a]) ? b : a));
   const spanType = (sp) => heaviest(sp.members.map((m) => typeOf.get(m)));
-  let result, changed = false;
+  let result, changed = false, solveW = [];
   for (let pass = 0; pass < 4; pass++) {
-    result = solveFloor(floor, lines, types, mat, typeOf, warnings, pass === 3);
+    solveW = []; result = solveFloor(floor, lines, types, mat, typeOf, solveW, true); // warnings of the LAST solve only (was pass 3 only → lost when the passes stopped early, e.g. locked types: a floating line dropped its load silently, 2026-12-02)
     changed = false;
     // deflection with another type: δ · I(current) / I(type)
     const deflWith = (sp, t0) => { const cur = cutType(types[spanType(sp)] ?? types[0], sp.hCut), t = cutType(t0, sp.hCut), f = (cur.b * cur.h ** 3) / (t.b * t.h ** 3), d = sp.defl;
@@ -876,7 +876,8 @@ export function analyzeFloor(floor, types, mat, extra = [], wallTypes = DEFAULT_
     if (!changed) break;
   }
   // types still moving after the last pass: solve once more so self weight / stiffness match the types reported
-  if (changed) result = solveFloor(floor, lines, types, mat, typeOf, [], false);
+  if (changed) { solveW = []; result = solveFloor(floor, lines, types, mat, typeOf, solveW, true); }
+  warnings.push(...solveW);
   for (const sp of result.spans) {
     // the span is checked with the heaviest type of its drawn beams; sp.member = that beam (inspector, plan)
     const ti = spanType(sp), t = types[ti] ?? types[0];

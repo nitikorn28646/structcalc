@@ -987,3 +987,10 @@ Es × √(used/real) (esFor) so n = Es/Ec stays the real concrete's (a lower Ec 
 already gives SD40 fs 1500 (Excel table); floor.js wsdMa fs now uses allowableFs (was 1700 fixed). Effect (Yasothon): 4 spans lighter types (fs 1500 →
 larger k → less As′; more As), columns 39 → 38/43. Report criteria line + f'c "240 (ใช้คำนวณ 173.3)". Law numbers from memory — UNVERIFIED vs กฎกระทรวง
 2566 text. cli/lawmat-check.mjs 9/9 (in the gate). Off → regress identical, E2E 47/47.
+INCOMPLETE RESULTS (2026-12-02, user's file _u4.json — client data, git-ignored): (1) floor.js solve warnings were pushed only on pass 3, but the type
+passes stop early (locked types) → a floating line's "น้ำหนัก … ไม่ได้ส่งลงเสา" was NEVER shown (a landing beam at lvl 1.5 with no column at its ends
+dropped 4.4 t silently). Now the warnings of the last solve are always pushed. (2) frame.js res.incomplete = 3D frame failed (envelope mode silently fell
+back to continuous: the file showed beams 64/64, columns 47/47; with a working 3D frame 52/65, 39/51) + lines that drop load → StatusSummary INC items,
+status bar amber "ผลไม่ครบ (n)". User's model: landing beam ชั้น 2 (4,10.1)–(6.5,10.1) lvl 1.5 has no posts; stair head edge y 6.6 vs ชั้น 2 beam y 6.9;
+f'c 140 → 4 pile-cap bearing NG and 20×20 columns NG under the 3D moments. Asked next: a post standing on the GB beam end that STOPS at the landing beam
+(column top below the floor level) — not supported yet.

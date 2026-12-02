@@ -42,6 +42,7 @@ export function projectStatus(frame, res, dz, roof = null) {
   if (latOn && !res.lateral) items.push({ cat: "แรงด้านข้าง", id: "ลม / แผ่นดินไหว", where: "c-criteria", status: "INC", util: null, why: "เปิดแรงด้านข้างไว้แต่ไม่ได้วิเคราะห์ — ต้องใช้โครง 3 มิติ (แรงที่ใช้ออกแบบ = ค่ามากสุดของสองวิธี)" });
   for (const d of res.lateral?.drift ?? []) items.push({ cat: "แรงด้านข้าง", id: `ระยะเซ ${d.key} ${floors[d.floor]?.name ?? d.floor}`, where: "c-criteria", status: d.ok ? "PASS" : "FAIL", util: d.lim > 0 ? d.dd / d.lim : null,
     why: d.ok ? "" : `ระยะเซระหว่างชั้น ${(d.dd * 1000).toFixed(1)} > ${(d.lim * 1000).toFixed(1)} มม.` });
+  (res.incomplete ?? []).forEach((w, i) => items.push({ cat: "คาน", id: `ผลไม่ครบ ${i + 1}`, where: "c-criteria", status: "INC", util: null, why: w }));
   for (const x of items) x.key = `${x.cat}|${x.id}`; // stable key of a member check (engineer decisions in project.report.fails)
   return summarize(items, validateInput(frame, roof));
 }
