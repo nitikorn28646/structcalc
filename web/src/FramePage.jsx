@@ -664,13 +664,17 @@ export function FramePage({ frame, set, dark, roof, res: resIn, step = "frame", 
               <div className="col-span-2"><Field label="Type"><Select value={beam.type ?? ""} onChange={(v) => setBeam({ type: v === "" ? null : Number(v), autoLock: undefined })} options={[["", "อัตโนมัติ (โปรแกรมเลือก)"], ...types.map((t, i) => [i, `${t.name} · ${Math.round(t.b * 100)}×${Math.round(t.h * 100)}${t.manual ? " (สร้างเอง)" : ""}`])]} /></Field></div>
               {(() => { const n = beamTypeNote(sel.i); return <p className="col-span-2 -mt-2 text-[11px] text-gray-500">{n.text}{n.sug != null && types[n.sug] && <> · <span className="font-medium text-red-600">ไม่ผ่าน — {types[n.sug].name} ผ่าน (ประมาณจากแรงตอนนี้)</span> <button onClick={() => setBeam({ type: n.sug, autoLock: undefined })} className="ml-1 rounded bg-brand-500 px-1.5 py-0.5 font-medium text-[#fff]">ใช้ {types[n.sug].name}</button></>}</p>; })()}
               <Field label={beam.arc?.s ? "ยาวตามส่วนโค้ง" : "ยาว"} unit="m"><div className="flex h-8 items-center text-[13px] font-medium tabular-nums">{fmt(arcGeom(beam.a, beam.b, beam.arc?.s)?.L ?? Math.hypot(beam.b[0] - beam.a[0], beam.b[1] - beam.a[1]), 2)}</div></Field>
-              <Field label="ระดับคาน (ม. จากพื้นชั้นล่าง)">
-                <NumberInput value={beam.lvl ?? ""} step="0.05" onChange={(v) => setBeam({ lvl: v > 0 ? v : undefined })} /></Field>
-              <p className="col-span-2 -mt-2 text-[11px] text-gray-500">เว้นว่าง = คานระดับพื้นชั้นนี้ · ใส่ค่า = คานกลางชั้น เช่น คานรับชานพักบันได (วางบนเสาของชั้นนี้ ไม่รับพื้น)</p>
+              {/* one choice instead of two look-alike level fields (user 2026-12-02 "งงมาก"): a floor beam (its top may be lowered with the slabs)
+                  or a beam INSIDE the storey (stair landing beam) at a height above the floor below */}
+              <Field label="คานนี้อยู่ที่"><Select value={beam.lvl > 0 ? "mid" : "floor"} onChange={(v) => setBeam(v === "mid" ? { lvl: +(beam.dz < -0.3 ? fl.h + beam.dz : fl.h / 2).toFixed(2), dz: undefined } : { lvl: undefined })}
+                options={[["floor", "ระดับพื้นชั้นนี้ (คานปกติ)"], ["mid", "กลางชั้น — คานชานพักบันได"]]} /></Field>
+              {beam.lvl > 0 ? <Field label="สูงจากพื้นชั้นล่าง" unit="m"><NumberInput value={beam.lvl} step="0.05" onChange={(v) => setBeam({ lvl: v > 0 ? v : undefined })} /></Field> : <div />}
+              {beam.lvl > 0 && <p className="col-span-2 -mt-2 text-[11px] text-gray-500">ปลายคานต้องมีเสารับ — ใช้เสาเต็มชั้น หรือวางเสาแล้วตั้ง "ยอดเสา" ให้สิ้นสุดที่คานนี้</p>}
               {(() => { const lv = an.levels?.beams?.[sel.i]; if (!lv || beam.lvl > 0) return null; // levels (2026-11-20): from the slabs beside it, or set here
                 const js = (an.levels?.steps ?? []).filter((j) => j.hi === sel.i || j.lo === sel.i), cm = (v) => fmt(v * 100, 0), tb = types[an.beamTypeOf?.[sel.i] ?? beam.type ?? 0];
                 return (<>
-                  <Field label="ระดับหลังคาน (เทียบระดับชั้น)" unit="m"><NumberInput value={lv.top} step="0.05" onChange={(v) => setBeam({ dz: Number.isFinite(v) ? v : undefined })} /></Field>
+                  {beam.dz < -0.3 && <Result className="col-span-2">หลังคานลดลง {fmt(-beam.dz, 2)} ม. — ช่องนี้ใช้กับพื้นลดระดับเล็กน้อย (เช่น −0.10) · ถ้าเป็นคานชานพัก <button onClick={() => setBeam({ lvl: +(fl.h + beam.dz).toFixed(2), dz: undefined })} className="font-semibold text-brand-600 underline">เปลี่ยนเป็นคานกลางชั้น สูง {fmt(fl.h + beam.dz, 2)} ม.</button></Result>}
+                  <Field label="ลดระดับหลังคาน (พื้นลดระดับ)" unit="m"><NumberInput value={lv.top} step="0.05" onChange={(v) => setBeam({ dz: Number.isFinite(v) ? v : undefined })} /></Field>
                   {!lv.auto ? <button onClick={() => setBeam({ dz: undefined })} className={`${btnGhost} self-end`}>ใช้ระดับตามพื้น</button> : <div />}
                   {(lv.top !== 0 || lv.up > 0 || js.length > 0 || !lv.auto) && <Result className="col-span-2">
                     {lv.auto ? "ระดับตามแผ่นพื้นสองข้าง" : "ระดับกำหนดเอง"} · หลังคาน {lv.top > 0 ? "+" : ""}{fmt(lv.top, 2)} ม.
