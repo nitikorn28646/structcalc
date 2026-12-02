@@ -76,7 +76,7 @@ export function StairInputs({ st, set, H, r0, mat, onLandingBeam, onFit = null, 
       <Field label="ยาว (แนวราบ)" unit="m"><Commit value={+(g.Lr || 0).toFixed(3)} step="0.05" onCommit={(v) => v >= 0.5 && set(stairResize(st, g.B, v))} /></Field>
       {g.flights === 1 && Math.abs(g.Lr - g.runNeed) > 0.005 && <div className="col-span-2 -mt-1"><button onClick={() => set(stairResize(st, g.B, +g.runNeed.toFixed(3)))} className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[12px] font-medium text-brand-600 ring-1 ring-brand-300 hover:bg-brand-50">ให้ช่องยาวเท่าที่บันไดต้องการ ({fmt(g.runNeed, 2)} ม.)</button></div>}
       {r0 && (r0.headOk !== null || r0.foot) && <p className="col-span-2 rounded-md bg-gray-50 px-2 py-1.5 text-[12px] text-gray-700 ring-1 ring-gray-200 dark:bg-white/[0.03]">
-        {r0.headOk !== null && <span className={r0.headOk ? "text-green-700" : "text-red-600"}>ปลายบน: {r0.headOk ? "วางบนคานชั้นนี้" : "ไม่มีคานรับ — วาดคานที่หัวบันได"}</span>}
+        {r0.headOk !== null && <span className={r0.headOk ? "text-green-700" : "text-red-600"}>ปลายบน: {r0.headOk ? "วางบนคานชั้นนี้" : "ไม่มีคานรับ — " + (st.kind === "landing" && !r0.flights?.split ? "หัวบันไดยังอยู่ที่ขอบช่อง ถ้าคานอยู่ถัดเข้าไป เลื่อนลงไปที่ \"แบ่งขั้น 2 ช่วง\" แล้วกด \"ปรับตามคาน\"" : "วาดคานที่หัวบันได หรือกด \"ปรับตามคาน\"")}</span>}
         {r0.headOk !== null && r0.foot && <br />}
         {r0.foot && <span className={FOOT[r0.foot]?.[1]}>ปลายล่าง: {FOOT[r0.foot]?.[0]}</span>}</p>}
       <Sub>ความสูงที่บันไดขึ้น</Sub>
