@@ -4,7 +4,7 @@
 import { designMat, esFor } from "./lawMat.js";
 const lawFrame = (fr) => (fr?.mat?.law && !fr.mat._law ? { ...fr, mat: designMat(fr.mat) } : fr);
 import { borePileRebar } from "./borePile.js";
-import { CONC, DEFAULT_WALL_TYPES, DEFAULT_WIDEN_TYPES, analyzeFloor, autoOrder, checkSpan, cutType, cutoffs, robustSpan, faceBars, parseBars, resolveWall, vAtD } from "./floor.js";
+import { CONC, DEFAULT_WALL_TYPES, DEFAULT_WIDEN_TYPES, analyzeFloor, autoOrder, checkSpan, cutType, cutoffs, robustSpan, faceBars, parseBars, resolveWall, vAtD, colTopOf } from "./floor.js";
 import { BARS, allowableFs } from "./tables.js";
 import { frame3dModel, columnPatternSets } from "./frame3d.js";
 import { storeyStability, columnSlender } from "./colStability.js";
@@ -17,6 +17,8 @@ import { plantedColumns } from "./plantedCol.js";
 import { combinedFooting, cfBarText } from "./combinedFooting.js";
 
 const near = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) < 0.05;
+// spans framing into the TOP of a column at p: a short post (top = level above the floor below) only takes the beams at that level
+const topBeamsOf = (an, p, top) => (sp) => (Math.hypot(sp.a[0] - p[0], sp.a[1] - p[1]) < 0.01 || Math.hypot(sp.b[0] - p[0], sp.b[1] - p[1]) < 0.01) && (top == null || Math.abs((an.lines[sp.line]?.lvl ?? 0) - top) < 1e-3);
 export const stackKey = (p) => `${p[0].toFixed(2)},${p[1].toFixed(2)}`;
 
 // one column level: P (kg), clear height L (m), moments Mx / My (kg-m) from the 3D frame.
@@ -312,9 +314,13 @@ function gravity(frame, minTypes) {
     an[k].warnings.forEach((w) => warnings.push(`${fl.name}: ${w}`));
     above = fl.columns.map((p, i) => {
       const up = above.find((c) => near(c.p, p)), R = an[k].columns[i]?.R ?? 0, Ptop = R + (up?.Pbot ?? 0);
+      // a short post (floor.colTop, e.g. ends at the stair landing beam): its height is that level, its top beams are the beams at that level
+      const top = colTopOf(fl, p), atTop = topBeamsOf(an[k], p, top);
+      if (top != null && up) warnings.push(`${fl.name}: เสา ${stackKey(p)} สิ้นสุดที่ +${top.toFixed(2)} ม. แต่มีเสาชั้นบนตั้งอยู่ — คิดเป็นแรงกดบนยอดเสาสั้น ตรวจแบบ`);
+      if (top != null && !an[k].spans.some(atTop)) warnings.push(`${fl.name}: เสาสั้น ${stackKey(p)} (ยอด ${top.toFixed(2)} ม. เหนือพื้นล่าง) ไม่มีคานระดับนั้นรับยอดเสา — วาดคานที่ระดับ ${top.toFixed(2)} (เช่นคานชานพัก) ให้ปลายอยู่บนเสา`);
       // clear height (drawings: top of the beam below to the soffit of the beam above) = storey height − deepest beam at the top
-      const dTop = Math.max(0, ...an[k].spans.filter((sp) => near(sp.a, p) || near(sp.b, p)).map((sp) => sp.type.h));
-      const c = { floor: k, i, p, stack: stackKey(p), R, Ptop, L: fl.h, Lu: Math.max(0.3, fl.h - dTop), dTop };
+      const H = top ?? fl.h, dTop = Math.max(0, ...an[k].spans.filter(atTop).map((sp) => sp.type.h));
+      const c = { floor: k, i, p, stack: stackKey(p), R, Ptop, L: H, Lu: Math.max(0.3, H - dTop), dTop, ...(top != null ? { top } : {}) };
       cols.push(c);
       return c;
     });
@@ -322,7 +328,7 @@ function gravity(frame, minTypes) {
     for (const c of above) {
       const t = colTypes[frame.colPick?.[c.stack] ?? 0] ?? colTypes[0], lv = t.levels[Math.min(k, t.levels.length - 1)];
       c.W = (CONC * lv.Bx * lv.By * c.L) / 1e4; c.Pbot = c.Ptop + c.W;
-      c.free = !an[k].spans.some((sp) => near(sp.a, c.p) || near(sp.b, c.p)); // no beam at its top: nothing holds the top sideways
+      c.free = !an[k].spans.some(topBeamsOf(an[k], c.p, c.top ?? null)); // no beam at its top: nothing holds the top sideways
     }
   }
   // a column whose top has no beam is a cantilever from the last level below that has one (user's Yasothon: posts above the last

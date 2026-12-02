@@ -247,8 +247,8 @@ export default function Frame3D({ frame, res, cur, roof, dark = false, className
             return (
               <group key={k}>
                 {on.column && fl.columns.map((c, i) => {
-                  const col = res.columns.find((x) => x.floor === k && x.i === i), B = (col?.lv?.Bx ?? 20) / 100, D = (col?.lv?.By ?? 20) / 100;
-                  return <Box key={`c${i}`} p={[c[0] - B / 2, c[1]]} q={[c[0] + B / 2, c[1]]} w={D} z0={Zk - H} h={H} color={selected?.floor === k && selected?.kind === "column" && selected?.i === i ? "#f79009" : col && !col.ok ? "#f97066" : CONC} edges="#667085" onClick={onPick ? () => onPick({ floor: k, kind: "column", i }) : undefined} />;
+                  const col = res.columns.find((x) => x.floor === k && x.i === i), B = (col?.lv?.Bx ?? 20) / 100, D = (col?.lv?.By ?? 20) / 100, hc = col?.top ?? H; // short post (floor.colTop) ends at its level
+                  return <Box key={`c${i}`} p={[c[0] - B / 2, c[1]]} q={[c[0] + B / 2, c[1]]} w={D} z0={Zk - H} h={hc} color={selected?.floor === k && selected?.kind === "column" && selected?.i === i ? "#f79009" : col && !col.ok ? "#f97066" : CONC} edges="#667085" onClick={onPick ? () => onPick({ floor: k, kind: "column", i }) : undefined} />;
                 })}
                 {on.beam && fl.beams.map((b, i) => {
                   const { sp, t } = bt[i], ti = sp?.typeIdx ?? b.type ?? 0;

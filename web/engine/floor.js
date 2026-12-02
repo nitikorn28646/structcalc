@@ -530,6 +530,12 @@ export function widenRange(bm, ln, pt, wd = widensOf(bm)[0]) {
   const x0 = ta + dir * f, x1 = ta + dir * g, lo = Math.max(Math.min(x0, x1), pt?.t0 ?? -Infinity), hi = Math.min(Math.max(x0, x1), pt?.t1 ?? Infinity);
   return [lo, Math.max(lo, hi)];
 }
+// a column of this floor that stops INSIDE the storey (user 2026-12-02: a post on the end of the ground beam that ends at the stair landing
+// beam): floor.colTop["x.xx,y.yy"] = height of its top above the floor below (m). It supports only the beams at that level (beam.lvl),
+// not the floor beams. null = full storey height.
+export const colKey = (p) => `${(+p[0]).toFixed(2)},${(+p[1]).toFixed(2)}`;
+export const colTopOf = (floor, p) => { const v = +floor?.colTop?.[colKey(p)]; return v > 0 && !(floor.h > 0 && v >= floor.h - 1e-6) ? v : null; };
+const colServes = (floor, p, lvl) => { const top = colTopOf(floor, p); return top == null || Math.abs(top - (lvl || 0)) < 1e-3; };
 export function analyzeFloor(floor, types, mat, extra = [], wallTypes = DEFAULT_WALL_TYPES, downLines = [], minTypes = null, colSize = null) {
   mat = designMat(mat);
   const warnings = [], cols = floor.columns ?? [];
@@ -539,7 +545,7 @@ export function analyzeFloor(floor, types, mat, extra = [], wallTypes = DEFAULT_
   (floor.beams ?? []).forEach((b, i) => { const k = lvKey(b); if (!lvGroups.has(k)) lvGroups.set(k, []); lvGroups.get(k).push(i); });
   const lines = []; let guessAll = [];
   for (const [k, idx] of [...lvGroups].sort((a, b) => a[0] - b[0])) {
-    const sub = buildLines(idx.map((i) => floor.beams[i]), cols);
+    const sub = buildLines(idx.map((i) => floor.beams[i]), cols.filter((c) => colServes(floor, c, k)));
     for (const l of sub) lines.push({ ...l, id: lines.length, members: l.members.map((m) => idx[m]), lvl: k || null });
     guessAll = guessAll.concat(sub.guess ?? []);
   }
@@ -552,7 +558,7 @@ export function analyzeFloor(floor, types, mat, extra = [], wallTypes = DEFAULT_
     // a drawn beam may run past the end of this line (a secondary cut at a crossing): its part is clipped to the line
     const pr = (p) => Math.min(ln.L, Math.max(0, (p[0] - ln.A[0]) * ln.u[0] + (p[1] - ln.A[1]) * ln.u[1]));
     ln.parts = ln.members.map((i) => { const b = floor.beams[i], t0 = pr(b.a), t1 = pr(b.b); return { i, t0: Math.min(t0, t1), t1: Math.max(t0, t1) }; });
-    ln.cols = cols.map((c, ci) => ({ ci, t: along(ln, c) })).filter((x) => x.t !== null);
+    ln.cols = cols.map((c, ci) => ({ ci, t: colServes(floor, c, ln.lvl) ? along(ln, c) : null })).filter((x) => x.t !== null);
   }
   // an end with no column resting on another line → carried by that line. Except (user 2026-11-03, cantilevers carrying an edge
   // beam): when that line stands on no column at all and this one does, it is the other way round — the line without columns
@@ -793,7 +799,7 @@ export function analyzeFloor(floor, types, mat, extra = [], wallTypes = DEFAULT_
   });
   // point loads: on a beam → point load; else spread over the panel
   const pointLoads = (floor.pointLoads ?? []).map((pl, i) => {
-    const from = pl.name || `น้ำหนักจุด ${i + 1}`, ci = cols.findIndex((c) => dist(c, pl.p) < 0.05);
+    const from = pl.name || `น้ำหนักจุด ${i + 1}`, ci = cols.findIndex((c) => dist(c, pl.p) < 0.05 && colServes(floor, c, 0));
     if (ci >= 0) return { i, on: "column", ci, P: pl.P }; // e.g. roof plates bearing on a column top
     const ln = flat.find((o) => along(o, pl.p) !== null);
     if (ln) { (ln.extra ??= []).push({ at: along(ln, pl.p), P: pl.P, from, g: "SP" }); return { i, on: "beam" }; }
@@ -913,7 +919,7 @@ export function analyzeFloor(floor, types, mat, extra = [], wallTypes = DEFAULT_
       // small pulls are normal at a pinned end next to a long span: warn when it matters (> 300 kg and > 5 % of the line's load)
       const total = (ln.loads ?? []).reduce((t, l) => t + (l.P ?? ((l.wa + l.wb) / 2) * (l.b - l.a)), 0);
       if (!ln.sup[k] || !(-ln.res.R[k] > Math.max(300, 0.05 * total))) return;
-      const p = [ln.A[0] + ln.u[0] * x, ln.A[1] + ln.u[1] * x], col = cols.some((c) => dist(c, p) < TOL);
+      const p = [ln.A[0] + ln.u[0] * x, ln.A[1] + ln.u[1] * x], col = cols.some((c) => dist(c, p) < TOL && colServes(floor, c, ln.lvl));
       (ln.uplift ??= []).push({ x, p, R: ln.res.R[k] });
       warnings.push(`แนวคาน ${ln.id + 1} ที่ (${p[0].toFixed(2)}, ${p[1].toFixed(2)}): ปลายคานถูกยก ${Math.round(-ln.res.R[k]).toLocaleString()} กก. (คานต่อเนื่อง — ช่วงสั้นติดช่วงยาว) — ${col ? "ยึดเหล็กคานเข้าเสาให้รับแรงดึง และตรวจเสา/ฐานรากรับแรงถอน" : "จุดรองรับต้องรับแรงดึงได้"} หรือปรับช่วงคาน/ตำแหน่งเสา`);
     });

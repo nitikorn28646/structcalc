@@ -3,7 +3,7 @@
 // fixed or pinned (default: 1–2 pile caps take no moment) at the footing top; a beam end carried by another beam (no column) is pinned (bending released); joints elsewhere are
 // rigid. Cracked stiffness: beams 0.5·Ig, columns 0.7·Ig, torsion 0.2·J. Optional P-Delta (geometric stiffness, iterated).
 // Units: m, kg, kg-m. Global axes: X, Y plan, Z up (base Z = 0 = top of the footings).
-import { CONC, shearRange } from "./floor.js";
+import { CONC, shearRange, colTopOf } from "./floor.js";
 import { realFc } from "./lawMat.js";
 import { arcGeom, arcPoint } from "./arc.js";
 
@@ -285,9 +285,10 @@ export function frame3dModel(frame, res, opt = {}) {
     // columns (bottom on the footing at floor 0, else on whatever is at that point of the floor below)
     fl.columns.forEach((c, i) => {
       const col = res.columns.find((x) => x.floor === k && x.i === i), lv = col?.lv ?? { Bx: 20, By: 20 };
-      const a = node(c[0], c[1], zb, k === 0), b = node(c[0], c[1], zk);
+      const top = colTopOf(fl, c), zt = top != null ? zb + top : zk; // short post: top at its own level (floor.colTop)
+      const a = node(c[0], c[1], zb, k === 0), b = node(c[0], c[1], zt);
       // beams inside the storey on this column (stair landing beams, ln.lvl above the floor below): the column is split there
-      const mids = [...new Set(an.lines.filter((l) => l.lvl && l.cols.some((x) => x.ci === i)).map((l) => +l.lvl))].filter((v) => v > 1e-3 && v < zk - zb - 1e-3).sort((p, q) => p - q);
+      const mids = [...new Set(an.lines.filter((l) => l.lvl && l.cols.some((x) => x.ci === i)).map((l) => +l.lvl))].filter((v) => v > 1e-3 && v < zt - zb - 1e-3).sort((p, q) => p - q);
       const chain = [a, ...mids.map((v) => node(c[0], c[1], zb + v)), b];
       for (let s = 0; s + 1 < chain.length; s++) members.push({ i: chain[s], j: chain[s + 1], kind: "column", floor: k, ci: i, b: lv.Bx / 100, h: lv.By / 100, E: EcOf(frame.mat, "fcCol") });
       const W = (CONC * lv.Bx * lv.By * (fl.h ?? 3)) / 1e4; nodeLoads.push({ n: a, P: W / 2 }, { n: b, P: W / 2 });

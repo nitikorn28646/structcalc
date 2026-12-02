@@ -994,3 +994,10 @@ back to continuous: the file showed beams 64/64, columns 47/47; with a working 3
 status bar amber "ผลไม่ครบ (n)". User's model: landing beam ชั้น 2 (4,10.1)–(6.5,10.1) lvl 1.5 has no posts; stair head edge y 6.6 vs ชั้น 2 beam y 6.9;
 f'c 140 → 4 pile-cap bearing NG and 20×20 columns NG under the 3D moments. Asked next: a post standing on the GB beam end that STOPS at the landing beam
 (column top below the floor level) — not supported yet.
+SHORT POSTS (2026-12-02, user "ตั้งเสาบนปลายคานชั้น 1 ขึ้นมารับคานชานพัก ให้สิ้นสุดที่คานบันได"): floor.colTop {"x.xx,y.yy": top m above the floor below}
+(floor.js colKey / colTopOf): the column supports only the beams at that level (beam.lvl) — buildLines / ln.cols / point loads / uplift use colServes;
+floor beams ending there are NOT supported by it (stub = cantilever). frame.js gravity: L = top, Lu = top − deepest beam at that level (topBeamsOf),
+free = no beam at that level; warnings: no beam at the top level, a column above a short post. frame3d column chain ends at zb + top. Inspector
+(column) select "ยอดเสา" = เต็มชั้น | the lvl values of this floor's beams; plan label "เสาสั้น ยอด x"; Frame3D column height = top; report note in
+"เสาตั้งบนคาน". Standing on a beam end below → plantedColumns checks it as usual. User's _u4: posts 1.50 m pass (2.35 t each, landing load no
+longer lost), auto beam types 62/65. cli/shortpost-check.mjs 7/7 (in the gate). Line / point loads still apply at floor level only (not on lvl beams).
