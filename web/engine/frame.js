@@ -688,6 +688,12 @@ export function analyzeFrame(frame) { frame = lawFrame(frame);
       notes.push(`${frame.floors[k].name}: ${note}`);
     }
   }
+  // information only, not a problem to fix (user 2026-12-02 "อันไหนที่แจ้งให้ทราบ ทำไมต้องขึ้นสีแดง") → notes (grey): the storey stability index (the
+  // columns are already reduced for it; a failing column has its own warning) and a beam corner without a column when the 3D frame (rigid corner)
+  // takes part in the design
+  const info = (w) => /ดัชนีเสถียรภาพ Q/.test(w) || (f3 && /มุมคานไม่มีเสา/.test(w));
+  for (let i = g.warnings.length - 1; i >= 0; i--) if (info(g.warnings[i])) { const w = g.warnings.splice(i, 1)[0]; if (!notes.includes(w)) notes.unshift(w); }
+  if (f3) for (const an of g.an) an.warnings = (an.warnings ?? []).map((w) => (/^มุมคานไม่มีเสา/.test(w) ? `หมายเหตุ: ${w}` : w));
   // beams of different depth meeting at a column with level tops (2026-11-20): with lateral loads the deep beam's bottom bars must develop
   // fy at the face (ACI 318-11 12.11.2) — a hook that does not fit in the column is a real problem (engine/levelDetail.js depthJoints)
   const depthJ = depthJoints(frame, { floors: g.an, columns: g.cols, lateral });

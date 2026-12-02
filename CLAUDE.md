@@ -1017,3 +1017,7 @@ WALL ON THE LANDING BEAM + POSTS FOLLOW (2026-12-02, user "ผนังนี้
 along a beam inside the storey (lvl) → line load on it (out.on[].mid = lvl; hAuto adds floor.h − lvl, typed height kept); Frame3D wall base at the
 landing level. colTopOf: a short post follows the lvl beam over it when that beam's level moved (≤ 0.30 m; "ตั้งคานชานพักที่ระดับนี้" 1.50 → 1.59 left the
 posts at 1.50 and the landing beam unsupported). U-stair run warning only when the foot leaves the beam (> 0.10 m, was 0.05). shortpost-check 9/9.
+INFO → NOTES (2026-12-02, user "อันไหนที่แจ้งให้ทราบ ทำไมต้องขึ้นสีแดง"): frame.js moves information-only items from res.warnings to res.notes (grey): storey
+stability index Q > 0.05 (columns already reduced; failing columns warn on their own) and "มุมคานไม่มีเสา" when the 3D frame is used (rigid corner;
+the floor's list says "หมายเหตุ: …"). Red warnings = things to fix. User's _u5 (latest file, client data, git-ignored): warnings 5 → 2 (planted columns on
+B1A / B4A); beams 54/65, columns 38/48 (floor-1 20×20 at f'c 170 / F 0.375), footing F2 (6.5, 9.5) 24.3 t > 22 t — re-run the auto types.
