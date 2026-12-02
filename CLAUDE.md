@@ -1013,3 +1013,7 @@ fitLanding(st, Lr, H, belowBeams, thisBeams, zLand) = beams across each half ins
 flight + landing level + "ตั้งคานชานพักที่ระดับนี้" (landing beam lvl + short posts ending at it). Frame3D, stairSection (ช่วงที่ 1 / 2 with own n, R,
 low-end beams at s1 / s2) and the report stair row use the flights. User's _u4: fit → 9 + 8 risers × 0.176, tread 0.285, flights 2.30 / 2.00 m, landing
 1.59 m (beams at 6.60 / 6.90) → no stair warnings. stair-check 22 (+5 split: hand totals, landing reactions, every kg to a beam).
+WALL ON THE LANDING BEAM + POSTS FOLLOW (2026-12-02, user "ผนังนี้ต้องไปตั้งที่คานชานพัก ไม่มีคานชั้น 2"): floor.js walls — not on a floor beam / widening →
+along a beam inside the storey (lvl) → line load on it (out.on[].mid = lvl; hAuto adds floor.h − lvl, typed height kept); Frame3D wall base at the
+landing level. colTopOf: a short post follows the lvl beam over it when that beam's level moved (≤ 0.30 m; "ตั้งคานชานพักที่ระดับนี้" 1.50 → 1.59 left the
+posts at 1.50 and the landing beam unsupported). U-stair run warning only when the foot leaves the beam (> 0.10 m, was 0.05). shortpost-check 9/9.

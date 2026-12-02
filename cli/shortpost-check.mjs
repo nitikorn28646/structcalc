@@ -26,5 +26,11 @@ const f3 = r1.frame3d?.base ?? [], Rz = f3.reduce((s, b) => s + (b.R?.[2] ?? 0),
 ok("3D frame solves only with the posts", !!r1.frame3d && Rz > 0);
 ok("posts stand on the ground beam stubs (checked as planted columns)", (r1.planted ?? []).filter((x) => posts.some((c) => c.stack === x.stack)).length === 2);
 ok("floor beam ending at the post is not supported by it (stub = cantilever)", r1.floors[1].spans.every((s) => !(s.kind !== "cantilever" && (Math.hypot(s.b[0] - 4, s.b[1] - 5.2) < 0.01 || Math.hypot(s.a[0] - 4, s.a[1] - 5.2) < 0.01) && !(r1.floors[1].lines[s.line]?.lvl))));
+{ // a wall on the landing beam loads that beam (no "not on a beam" warning); posts follow the landing beam when its level moves (1.50 → 1.60)
+  const fr = mk(true); fr.floors[1].walls = [{ a: [4, 5.2], b: [8, 5.2], kind: "brick", h: 2, hAuto: false, open: 0, layers: 1 }]; fr.floors[1].beams.find((b) => b.lvl).lvl = 1.6;
+  const r = analyzeFrame(fr), ln = r.floors[1].lines.find((l) => l.lvl), q = ln.slab.filter((x) => String(x.from).startsWith("ผนัง")).reduce((t, x) => t + x.wa * (x.b - x.a), 0);
+  ok("wall on the landing beam: whole wall load on that beam, no warning", q > 0 && Math.abs(q - r.floors[1].walls[0].q * 4) < 1e-6 && !r.warnings.some((w) => /ไม่อยู่บนคาน/.test(w)), `${Math.round(q)} kg`);
+  ok("landing beam moved to 1.60: short posts follow (top 1.60), nothing incomplete", r.columns.filter((c) => c.top != null).every((c) => c.top === 1.6) && r.incomplete.length === 0);
+}
 console.log(`shortpost-check: ${n - bad}/${n}${bad ? ` · ${bad} FAILED` : " all ok"}`);
 process.exit(bad ? 1 : 0);

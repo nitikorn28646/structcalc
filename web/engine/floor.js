@@ -587,7 +587,14 @@ export function widenRange(bm, ln, pt, wd = widensOf(bm)[0]) {
 // beam): floor.colTop["x.xx,y.yy"] = height of its top above the floor below (m). It supports only the beams at that level (beam.lvl),
 // not the floor beams. null = full storey height.
 export const colKey = (p) => `${(+p[0]).toFixed(2)},${(+p[1]).toFixed(2)}`;
-export const colTopOf = (floor, p) => { const v = +floor?.colTop?.[colKey(p)]; return v > 0 && !(floor.h > 0 && v >= floor.h - 1e-6) ? v : null; };
+export const colTopOf = (floor, p) => { const v = +floor?.colTop?.[colKey(p)]; if (!(v > 0) || (floor.h > 0 && v >= floor.h - 1e-6)) return null;
+  // the post follows the beam inside the storey that ends at / passes over it when that beam's level was moved (e.g. "ตั้งคานชานพักที่ระดับนี้" →
+  // 1.50 → 1.59, user 2026-12-02: the posts stayed at 1.50 and the landing beam lost its supports); within 0.30 m, else the typed top stays
+  const lv = (floor.beams ?? []).filter((b) => b.lvl > 0 && (() => { const L = Math.hypot(b.b[0] - b.a[0], b.b[1] - b.a[1]) || 1, t = ((p[0] - b.a[0]) * (b.b[0] - b.a[0]) + (p[1] - b.a[1]) * (b.b[1] - b.a[1])) / L;
+    return t > -0.02 && t < L + 0.02 && Math.abs(((p[0] - b.a[0]) * (b.b[1] - b.a[1]) - (p[1] - b.a[1]) * (b.b[0] - b.a[0])) / L) < 0.02; })()).map((b) => +b.lvl);
+  if (!lv.length || lv.some((l) => Math.abs(l - v) < 1e-3)) return v;
+  const near = lv.reduce((a, b) => (Math.abs(b - v) < Math.abs(a - v) ? b : a));
+  return Math.abs(near - v) <= 0.3 && !(floor.h > 0 && near >= floor.h - 1e-6) ? near : v; };
 const colServes = (floor, p, lvl) => { const top = colTopOf(floor, p); return top == null || Math.abs(top - (lvl || 0)) < 1e-3; };
 export function analyzeFloor(floor, types, mat, extra = [], wallTypes = DEFAULT_WALL_TYPES, downLines = [], minTypes = null, colSize = null) {
   mat = designMat(mat);
@@ -737,6 +744,16 @@ export function analyzeFloor(floor, types, mat, extra = [], wallTypes = DEFAULT_
       }
       if (out.on.length) break;
     }
+    // a wall on a beam inside the storey (stair landing beam, user 2026-12-02 "ผนังนี้ต้องไปตั้งที่คานชานพัก ไม่มีคานชั้น 2"): line load on that beam;
+    // an auto-height wall also fills the part from the landing beam up to this floor's level (h + floor height − beam level); a typed height is kept
+    if (!out.on.length && L > 0.05) for (const ln of lines.filter((o) => o.lvl)) {
+      if (Math.abs(cross(ln.u, u)) > 1e-6 || Math.abs(cross(ln.u, sub(w.a, ln.A))) > TOL) continue;
+      const proj = (p) => (p[0] - ln.A[0]) * ln.u[0] + (p[1] - ln.A[1]) * ln.u[1], a = Math.max(0, Math.min(proj(w.a), proj(w.b))), b = Math.min(ln.L, Math.max(proj(w.a), proj(w.b)));
+      if (b - a <= 0.05) continue;
+      const wt = wallTypes.find((x) => x.id === w.kind), q = w.hAuto && floor.h > ln.lvl ? wallLoad({ ...w, h: (w.h ?? 3) + floor.h - ln.lvl }, wallTypes) : q0; out.q = q;
+      ln.slab.push({ a, b, wa: q, wb: q, g: "WALL", from: `ผนัง ${i + 1}`, tw: wallThick(wt) * (w.layers ?? 1) });
+      out.on.push({ line: ln.id, len: b - a, mid: ln.lvl }); break;
+    }
     if (!out.on.length && L > 0.05) {
       const pn = inPanel([(w.a[0] + w.b[0]) / 2, (w.a[1] + w.b[1]) / 2]);
       if (pn && pn.st !== "GS") { const q = qAt(Math.max(0, -(floor.panels?.[pn.key]?.dz ?? 0))); out.q = q; pn.g.WALL += (q * L) / pn.area; out.panel = pn.key; }
@@ -814,7 +831,7 @@ export function analyzeFloor(floor, types, mat, extra = [], wallTypes = DEFAULT_
         put(half(E.end, 0), r1.far, farTo); put(half(E.end, 1), r2.far, farTo);
         { const ml = lines.find((o) => o.lvl && along(o, E.end[0]) !== null && along(o, E.end[1]) !== null);
           if (ml && Math.abs(ml.lvl - LF.zLand) > 0.02) warnings.push(`${from}: ชานพักอยู่ที่ ${LF.n1} × ${LF.R.toFixed(3)} = ${LF.zLand.toFixed(2)} ม. แต่คานชานพักอยู่ที่ ${(+ml.lvl).toFixed(2)} ม. — ตั้งระดับคานชานพักให้เท่ากัน หรือเปลี่ยนจำนวนขั้นช่วงที่ 1`); }
-        for (const [k, off] of [[1, LF.off1], [2, LF.off2]]) if (off > 0.05) warnings.push(`${from}: ช่วงที่ ${k} ขั้นยาว ${((k === 1 ? LF.need1 : LF.need2)).toFixed(2)} ม. แต่ระยะคาน → ชานพัก ${(k === 1 ? LF.L1 : LF.L2).toFixed(2)} ม. (ต่าง ${off.toFixed(2)}) — ปรับจำนวนขั้น / ลูกนอน หรือกด "ปรับตามคาน"`);
+        for (const [k, off] of [[1, LF.off1], [2, LF.off2]]) if (off > 0.10 + 1e-6) warnings.push(`${from}: ช่วงที่ ${k} ตีนบันไดหลุดจากคาน — ขั้นยาว ${((k === 1 ? LF.need1 : LF.need2)).toFixed(2)} ม. แต่ระยะคาน → ชานพัก ${(k === 1 ? LF.L1 : LF.L2).toFixed(2)} ม. (ต่าง ${off.toFixed(2)}) — ปรับจำนวนขั้น / ลูกนอน หรือกด "ปรับตามคาน"`);
         if (LF.short1 || LF.short2) warnings.push(`${from}: ช่องบันไดสั้นเกินจำนวนขั้น — ช่วง${LF.short1 ? "ที่ 1" : ""}${LF.short1 && LF.short2 ? " และ" : ""}${LF.short2 ? "ที่ 2" : ""} ต้องการ ${(((LF.short1 ? LF.n1 : LF.n2) - 1) * LF.T).toFixed(2)} ม. แต่มี ${(Lr - LF.Ll).toFixed(2)} ม. (คิดความยาวที่มี)`);
         for (const g of Object.keys(total)) total[g] = flight[g] * (LF.L1 + LF.L2) * B / 2 + landing[g] * LF.Ll * B;
       } else {
