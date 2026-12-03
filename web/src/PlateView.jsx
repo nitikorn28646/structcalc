@@ -7,6 +7,8 @@ import { fmt } from "./beamModel.js";
 import { plateSizes, plateText } from "./drawings.js";
 import { SectionSelect } from "./RoofPage.jsx";
 import { SECTIONS, SECTION_TYPES, SYM } from "../engine/steelSections.js";
+import { DEFAULT_TRUSS, TRUSS_GROUPS, trussText } from "../engine/roofTruss.js";
+import { downloadText, trussSheetsDxf } from "./beamDetailDxf.js";
 import { inputCls } from "./ui.jsx";
 
 const sizeOf = (sizes, m) => sizes.find((s) => s.k === `${m.count}|${m.r.section.type}|${m.r.section.name}`);
@@ -39,6 +41,7 @@ export function PlateInputs({ d, setD, g, plates, sizes, setInner, onAutoInner, 
         ))}
       </List></Section>}
     </Panel>
+    <TrussInputs d={d} setD={setD} plates={plates} />
     <Panel title="ไทป์อะเส" icon={Ruler} hint={d.plateTypes?.length ? "แต่ละช่วงเลือกไทป์ในตาราง · อัตโนมัติ = ไทป์ที่เบาที่สุดที่ผ่าน" : "ยังไม่มีไทป์: แต่ละช่วงเลือกหน้าตัดเองได้ทุกขนาด"}
       action={<button onClick={() => { const n = (d.plateTypes ?? []).length; setD("plateTypes", [...(d.plateTypes ?? []), { name: `AS${n + 1}`, pick: n ? "C:125x50x20x2.3" : "C:150x50x20x2.3", count: 2 }]); }} className={btnCls}><Plus className="h-3.5 w-3.5" />เพิ่มไทป์</button>}>
       {(d.plateTypes ?? []).length > 0 && <List>
@@ -107,6 +110,47 @@ export function PlateInputs({ d, setD, g, plates, sizes, setInner, onAutoInner, 
 }
 
 // Plan of the wall plates: each span drawn in its size colour with its tag and size, columns at span ends.
+// lattice wall plates (user 2026-12-03: long C sections are not sold): which spans, sections per member group, depth / panels
+export function TrussInputs({ d, setD, plates = [] }) {
+  const t = { ...DEFAULT_TRUSS, ...(d.truss ?? {}) }, upd = (patch) => setD("truss", { ...(d.truss ?? {}), ...patch });
+  const n = plates.filter((m) => m.truss).length;
+  const num = (v) => (v === "" || v == null || Number.isNaN(Number(v)) ? undefined : Number(v));
+  return (
+    <Panel title="อะเสโครงถัก (Warren)" icon={Ruler} hint="ใช้แทนเหล็กตัว C ในช่วงที่ยาวเกินความยาวที่มีขาย · คอร์ดบนอยู่ที่ระดับอะเส จันทันวางบนคอร์ดบน วางบนหัวเสาที่คอร์ดบน · คิดเป็นช่วงเดี่ยวระหว่างเสา">
+      <div className="grid grid-cols-2 gap-3">
+        <div className="col-span-2"><Field label="ใช้โครงถักทุกช่วงที่ยาวเกิน (ว่าง = เลือกเองทีละช่วง)" unit="m"><NumberInput value={d.trussOver ?? ""} step="0.5" onChange={(v) => setD("trussOver", num(v))} /></Field></div>
+        {["top", "bot", "web"].map((g) => (
+          <div key={g} className="col-span-2 grid grid-cols-[1fr_76px] items-end gap-2">
+            <Field label={TRUSS_GROUPS[g]}><SectionSelect className="h-8 w-full text-[12px]" value={t[g]} onChange={(v) => upd({ [g]: v })} /></Field>
+            <Select className="!h-8 !px-2 text-[12px]" value={t[`c${g[0].toUpperCase()}${g.slice(1)}`] ?? 1} onChange={(v) => upd({ [`c${g[0].toUpperCase()}${g.slice(1)}`]: Number(v) })} options={[[1, "เดี่ยว"], [2, "คู่"]]} />
+          </div>
+        ))}
+        <Field label="ความลึก (ว่าง = L/10)" unit="m"><NumberInput value={t.depth ?? ""} step="0.05" onChange={(v) => upd({ depth: num(v) })} /></Field>
+        <Field label="ความลึกต่ำสุด" unit="m"><NumberInput value={t.minDepth ?? 0.3} step="0.05" onChange={(v) => upd({ minDepth: num(v) ?? 0.3 })} /></Field>
+        <Field label="จำนวนช่อง (ว่าง = มุม ≈ 45°)"><NumberInput value={t.panels ?? ""} step="1" onChange={(v) => upd({ panels: num(v) })} /></Field>
+        <Field label="ค้ำยันคอร์ดล่างทุก (ว่าง = ไม่มี)" unit="m"><NumberInput value={t.braceBot ?? ""} step="0.5" onChange={(v) => upd({ braceBot: num(v) })} /></Field>
+      </div>
+      {n > 0 && <button onClick={() => { const o = trussSheetsDxf(plates); if (o.dxf) downloadText(o.dxf, "แบบขยายอะเสโครงถัก.dxf"); }} className={`${btnCls} mt-3`}>ส่งออก DXF รูปด้านโครงถัก</button>}
+      <Note>{n ? `ใช้โครงถัก ${n} ช่วง` : "ยังไม่มีช่วงที่เป็นโครงถัก"} · ตรวจ ASD: แรงดึง, แรงอัด (KL/r ≤ 200), คอร์ดบนรับแรงอัดร่วมแรงดัดจากจันทันระหว่างจุดต่อ, ระยะแอ่นทั้งโครง · ไม่ตรวจรอยเชื่อม / จุดต่อ (ผู้ออกแบบต้องออกแบบเอง)</Note>
+    </Panel>
+  );
+}
+
+// elevation of one truss: chords, webs coloured by utilisation, joint loads
+export function TrussElevation({ tr, height = 120, className = "" }) {
+  if (!tr || tr.error) return null;
+  const { geo, shape } = tr, pad = 0.15 * shape.depth + 0.1, W = shape.L + 2 * pad, H = shape.depth + 2 * pad, k = 1 / W;
+  const col = (u) => (u > 1 ? "#f04438" : u > 0.8 ? "#f79009" : "#12b76a");
+  return (
+    <svg viewBox={`${-pad} ${-pad} ${W} ${H}`} className={className} style={{ width: "100%", height }} preserveAspectRatio="xMidYMid meet">
+      {tr.members.map((m, i) => { const a = geo.nodes[m.i], b = geo.nodes[m.j], u = Math.max(m.chk.util, m.chk.slender);
+        return <line key={i} x1={a.x} y1={-a.y} x2={b.x} y2={-b.y} stroke={col(u)} strokeWidth={(m.g === "web" ? 2 : 3.5) * k * W / 300} strokeLinecap="round"><title>{`${TRUSS_GROUPS[m.g]} N ${fmt(m.N, 0)} กก.${m.chk.M ? ` · M ${fmt(m.chk.M, 1)} กก.-ม.` : ""} · ${fmt(u * 100, 0)}%`}</title></line>; })}
+      {[geo.sup[0], geo.sup[1]].map((n, i) => { const p = geo.nodes[n], s = shape.depth * 0.18; return <path key={i} d={`M${p.x} ${-p.y}l${-s} ${s * 1.2}h${2 * s}z`} fill="#667085" />; })}
+      {tr.loads.filter((l) => l.P > 0).map((l, i) => <path key={i} d={`M${l.a} 0v${-shape.depth * 0.35}M${l.a} 0l${-shape.depth * 0.06} ${-shape.depth * 0.1}M${l.a} 0l${shape.depth * 0.06} ${-shape.depth * 0.1}`} stroke="#2e90fa" strokeWidth={W / 250} fill="none" />)}
+    </svg>
+  );
+}
+
 export function PlatePlan({ g, plates, posts = [], loose = [], columns, hover, setHover, dark, picked = null, onPick = null }) {
   const xs = g.eave.map((p) => p[0]), ys = g.eave.map((p) => p[1]), pad = 1.2;
   const x0 = Math.min(...xs) - pad, y0 = Math.min(...ys) - pad, w = Math.max(...xs) - x0 + pad, h = Math.max(...ys) - y0 + pad;
@@ -180,12 +224,12 @@ export function PlateTable({ plates, d, setD, setHover, warnings = [], looseN = 
             <td className="pl-2"><i className="block h-3 w-1.5 rounded-full" style={{ background: x.color }} /></td>
             <td className="px-2 py-1"><span className="font-semibold">{x.tag}</span> <span className="text-gray-500">{x.label.replace("อะเส ", "")}</span></td>
             <td className="px-2">{fmt(x.span, 2)}</td>
-            {d.plateTypes?.length ? <td className="px-2 py-1"><select className={`${inputCls} !h-8 !w-[190px] !px-2 text-[12px]`} value={d.memberType?.[x.id] ?? ""}
+            {x.truss ? <td className="px-2 py-1 text-[12px]" title={trussText(x.r.truss)}>โครงถัก ลึก {fmt(x.r.truss.shape.depth, 2)} · {x.r.truss.shape.n} ช่อง</td> : d.plateTypes?.length ? <td className="px-2 py-1"><select className={`${inputCls} !h-8 !w-[190px] !px-2 text-[12px]`} value={d.memberType?.[x.id] ?? ""}
               onChange={(e) => { const m = { ...d.memberType }; if (e.target.value === "") delete m[x.id]; else m[x.id] = Number(e.target.value); setD("memberType", m); }}>
               <option value="">อัตโนมัติ → {x.own ? "" : x.typeName}</option>{d.plateTypes.map((t, i) => <option key={i} value={i}>{t.name} · {plateText({ count: t.count, type: t.pick.split(":")[0], name: t.pick.split(":")[1] })}</option>)}</select></td> :
             <td className="px-2 py-1"><SectionSelect className="h-8 w-[190px] text-[12px]" value={d.memberPick?.[x.id] ?? ""} onChange={(v) => setPick(x.id, v)}
               inherit={x.own ? "ตามค่าตั้งต้น" : `ตามค่าตั้งต้น → ${plateText({ count: 1, type: x.r.section.type, name: x.r.section.name })}`} /></td>}
-            <td className="px-2"><Select className="!h-8 !w-[70px] !px-2 text-[12px]" value={x.count} onChange={(v) => setD("memberCount", { ...d.memberCount, [x.id]: Number(v) })} options={[[1, "เดี่ยว"], [2, "คู่"]]} /></td>
+            <td className="px-2">{x.truss ? <span className="text-[12px] text-gray-500">{trussText(x.r.truss).replace(/คอร์ดบน |คอร์ดล่าง |ตัวเอียง /g, "")}</span> : <Select className="!h-8 !w-[70px] !px-2 text-[12px]" value={x.count} onChange={(v) => setD("memberCount", { ...d.memberCount, [x.id]: Number(v) })} options={[[1, "เดี่ยว"], [2, "คู่"]]} />}</td>
             <td className="px-2">{fmt(x.r.Mx, 1)}</td>
             <td className="px-2">{pct(x.stress)}</td>
             <td className="px-2">{pct(x.defl)}</td>
@@ -214,14 +258,21 @@ export function PlatePick({ m, d, setD, onClose }) {
         <span>หน่วยแรง</span><b className={m.stress > 1 ? "text-red-600" : ""}>{fmt(m.stress * 100, 0)} %</b>
         <span>ระยะแอ่น</span><b className={m.defl > 1 ? "text-red-600" : ""}>{fmt(m.defl * 100, 0)} %</b>
       </div>
+      <div className="mt-2 grid grid-cols-[auto_1fr] items-center gap-2">
+        <span className="text-gray-500">ชนิด</span>
+        <select className={`${inputCls} !h-8 !px-2 text-[12px]`} value={d.memberTruss?.[m.id] === false ? "c" : d.memberTruss?.[m.id] ? "t" : ""} onChange={(e) => { const t = { ...d.memberTruss }; if (e.target.value === "") delete t[m.id]; else t[m.id] = e.target.value === "t"; setD("memberTruss", t); }}>
+          <option value="">ตามค่าตั้งต้น → {m.truss ? "โครงถัก" : "เหล็กรูปพรรณ"}</option><option value="c">เหล็กรูปพรรณ (C / กล่อง)</option><option value="t">โครงถัก (Warren)</option></select>
+      </div>
+      {m.truss && <div className="mt-2"><TrussElevation tr={m.r.truss} height={70} />
+        <p className="text-[11px] text-gray-500">ลึก {fmt(m.r.truss.shape.depth, 2)} ม. · {m.r.truss.shape.n} ช่อง · {trussText(m.r.truss)} · {fmt(m.r.truss.weight, 1)} กก.</p></div>}
       {!ok && <p className="mt-1 text-[11px] text-red-600">{[m.stress > 1 ? "หน่วยแรงเกินค่ายอมให้" : "", m.defl > 1 ? "ระยะแอ่นเกินค่ายอมให้" : ""].filter(Boolean).join(" · ") || "ไม่ผ่านการตรวจ"} — เลือกไทป์ที่ใหญ่ขึ้น หรือเปลี่ยนเป็นคู่</p>}
-      <div className="mt-2 grid grid-cols-[1fr_auto] gap-2">
+      {!m.truss && <div className="mt-2 grid grid-cols-[1fr_auto] gap-2">
         {types.length ? <select className={`${inputCls} !h-8 !px-2 text-[12px]`} value={d.memberType?.[m.id] ?? ""} onChange={(e) => setType(e.target.value)}>
           <option value="">อัตโนมัติ (เบาสุดที่ผ่าน)</option>{types.map((t, i) => <option key={i} value={i}>{t.name} · {plateText({ count: t.count, type: t.pick.split(":")[0], name: t.pick.split(":")[1] })}</option>)}</select>
           : <SectionSelect className="h-8 w-full text-[12px]" value={d.memberPick?.[m.id] ?? ""} onChange={(v) => { const p = { ...d.memberPick }; if (v) p[m.id] = v; else delete p[m.id]; setD("memberPick", p); }}
               inherit={m.own ? "ตามค่าตั้งต้น" : `ตามค่าตั้งต้น → ${plateText({ count: 1, type: m.r.section.type, name: m.r.section.name })}`} />}
         <Select className="!h-8 !w-[76px] !px-2 text-[12px]" value={m.count} onChange={(v) => setD("memberCount", { ...d.memberCount, [m.id]: Number(v) })} options={[[1, "เดี่ยว"], [2, "คู่"]]} />
-      </div>
+      </div>}
     </div>
   );
 }

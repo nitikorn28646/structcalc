@@ -59,6 +59,11 @@ export function RoofFrameMembers({ g, fr, plates, Z0 = 0, onPick = null, loose =
               {list.map((m, i) => {
                 // wall plate: bottom on the column top / RC beam at H (p, q are at H)
                 const { dep, wid } = plateDim(m);
+                if (m.r?.truss) { // lattice wall plate: top chord at the plate level, bottom chord and webs hanging below (top-chord bearing)
+                  const tr = m.r.truss, L = tr.shape.L, at = (nd) => [m.p[0] + ((m.q[0] - m.p[0]) * nd.x) / L, m.p[1] + ((m.q[1] - m.p[1]) * nd.x) / L, m.p[2] + nd.y];
+                  return <group key={`w${i}`}>{tr.members.map((e, k) => { const s = tr.groups[e.g].section, sz = Math.min(...s.name.split("x").slice(0, 2).map(Number)) / 1000;
+                    return <Member key={k} p={at(tr.geo.nodes[e.i])} q={at(tr.geo.nodes[e.j])} w={sz} h={sz} dz={Z0 + dep / 2} color={m.color ?? FC.plate} onClick={onPick && m.tag ? () => onPick(m) : undefined} />; })}</group>;
+                }
                 return <Member key={`w${i}`} p={m.p} q={m.q} w={wid} h={dep} dz={Z0 + dep / 2} color={m.color ?? FC.plate} onClick={onPick && m.tag ? () => onPick(m) : undefined} />;
               })}
               {fr.posts.filter((p) => !p.wallTop).map((p, i) => <Member key={`t${i}`} p={[p.x, p.y, (g.parts?.[p.part]?.H ?? g.H) - RAFTER_SEAT]} q={[p.x, p.y, p.top - (p.kind === "ดั้ง" ? 0.22 : 0.32)]} w={0.1} h={0.1} dz={Z} color={isLoose(p) ? "#f04438" : FC.post} />)}

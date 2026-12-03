@@ -5,14 +5,15 @@ import { RoofSheet } from "./CheckSheets.jsx";
 import { fmt } from "./beamModel.js";
 import Drawing from "./Drawing.jsx";
 import { plateModel, plateText, roofPlanModel } from "./drawings.js";
-import { platesOf } from "./PlateView.jsx";
+import { TrussElevation, platesOf } from "./PlateView.jsx";
+import { TRUSS_GROUPS, trussText } from "../engine/roofTruss.js";
 import { ROOFINGS } from "../engine/roofMembers.js";
 import { SECTION_TYPES, SYM } from "../engine/steelSections.js";
 import { runRoof, useSkeleton } from "./RoofPage.jsx";
 import { partName, partsOf } from "../engine/roofParts.js";
 
 const ksc = "กก./ซม.²";
-const secText = (x) => (x.r.section.type === "BAT" ? `${x.r.section.name} @${fmt(x.r.s, 2)} ม.` : `${x.count > 1 ? "2-" : ""}${SYM[x.r.section.type] ?? ""} ${x.r.section.name} มม.`);
+const secText = (x) => (x.r.truss ? `โครงถัก ลึก ${fmt(x.r.truss.shape.depth, 2)} ม. (${trussText(x.r.truss)})` : x.r.section.type === "BAT" ? `${x.r.section.name} @${fmt(x.r.s, 2)} ม.` : `${x.count > 1 ? "2-" : ""}${SYM[x.r.section.type] ?? ""} ${x.r.section.name} มม.`);
 
 // Schedule lines: one per group, split by section where spans of a group use different sizes.
 function schedule(dz) {
@@ -20,11 +21,53 @@ function schedule(dz) {
     if (!x.members || !x.mixed) return [{ ...x, key: `${x.part ?? 0}-${x.key}` }];
     const by = new Map();
     for (const m of x.members) {
+      if (m.r.truss) { // lattice truss: one line per member group and section
+        for (const [g, t] of Object.entries(m.r.truss.groups)) {
+          const k = `truss|${g}|${t.count}|${t.section.type}|${t.section.name}`, e = by.get(k) ?? { key: `${x.part ?? 0}-${x.key}-${k}`, label: `${x.label}โครงถัก — ${TRUSS_GROUPS[g]}`, count: t.count, r: { section: t.section, ok: true }, len: 0, weight: 0, ok: true };
+          e.len += t.len; e.weight += t.weight; e.ok &&= m.r.ok; by.set(k, e);
+        }
+        continue;
+      }
       const k = `${m.count}|${m.r.section.type}|${m.r.section.name}`, e = by.get(k) ?? { key: `${x.part ?? 0}-${x.key}-${k}`, label: x.label, count: m.count, r: m.r, len: 0, weight: 0, ok: true };
       e.len += m.len; e.weight += m.weight; e.ok &&= m.r.ok; by.set(k, e);
     }
     return [...by.values()];
   });
+}
+
+// lattice wall plates (2026-12-03): method, then per truss the elevation and the governing member of each group
+function TrussSection({ plates, res }) {
+  const t0 = plates[0].r.truss;
+  return (<>
+    <Sub>อะเสโครงถัก (Warren) — แรงในชิ้นส่วนและการตรวจสอบ</Sub>
+    <p className="text-[9pt] text-gray-600">โครงถักแบบ Warren คอร์ดบนอยู่ที่ระดับอะเส จันทันวางบนคอร์ดบน วางบนหัวเสาที่ปลายคอร์ดบน คิดเป็นช่วงเดี่ยวระหว่างเสา ·
+      วิเคราะห์โครงสร้าง 2 มิติ: คอร์ดบน / ล่างเป็นชิ้นส่วนต่อเนื่องรับแรงดัด ตัวเอียงเป็นชิ้นส่วนปลายหมุน · น้ำหนัก = แรงปฏิกิริยาจันทันแผ่บนคอร์ดบน + แรงจุด (ดั้ง / ตุ๊กตา) + น้ำหนักเหล็ก ·
+      ตรวจตาม ASD (AISC 1989): แรงดึง ft = T/A ≤ 0.6Fy, L/r ≤ 300 · แรงอัด fa ≤ Fa (สูตรเสา K = 1), KL/r ≤ 200 · แรงอัดร่วมแรงดัด H1-1 / H1-2 (Cm = 0.85) หรือ H1-3 เมื่อ fa/Fa ≤ 0.15 ·
+      คอร์ดบนยึดทางข้างทุกระยะจันทัน คอร์ดล่าง{t0.braceBot < t0.shape.L - 1e-6 ? `ยึดทางข้างทุก ${fmt(t0.braceBot, 2)} ม.` : "ไม่มีค้ำยันทางข้าง (ความยาวยึดรั้ง = ทั้งช่วง)"} · หน้าตัดคู่คิด A, I, S × 2 ใช้รัศมีไจเรชันของตัวเดี่ยว (ปลอดภัย) ·
+      ระยะแอ่นตัวทั้งโครงจากการวิเคราะห์ ≤ L/{t0.dAllow ? Math.round((t0.shape.L * 100) / t0.dAllow) : 360} · <b>ไม่ได้ตรวจรอยเชื่อม แผ่นต่อ และจุดต่อ — ผู้ออกแบบต้องออกแบบรอยต่อให้รับแรงในตารางได้</b></p>
+    {plates.map((m) => { const tr = m.r.truss;
+      return (
+        <div key={m.id} className="break-inside-avoid">
+          <Figure caption={`${m.tag} ${m.label.replace("อะเส ", "")} — ยาว ${fmt(tr.shape.L, 2)} ม. ลึก ${fmt(tr.shape.depth, 2)} ม. ${tr.shape.n} ช่อง · น้ำหนักเหล็ก ${fmt(tr.weight, 1)} กก. · ระยะแอ่น ${fmt(tr.d, 2)} / ${fmt(tr.dAllow, 2)} ซม.`}>
+            <TrussElevation tr={tr} height={90} />
+          </Figure>
+          <table className="mt-1 w-full border-collapse text-[9pt]">
+            <thead><tr className="border-b border-gray-300 text-left">{["กลุ่ม", "หน้าตัด", "N (กก.)", "M (กก.-ม.)", "KL/r (ใน / นอกระนาบ)", "หน่วยแรง (ksc)", "สมการ", "อัตราส่วน", "ผล"].map((h) => <th key={h} className="py-0.5 pr-2 font-semibold">{h}</th>)}</tr></thead>
+            <tbody>{Object.entries(tr.groups).map(([g, x]) => { const c = x.gov.chk;
+              return (
+                <tr key={g} className="border-b border-gray-100">
+                  <td className="py-0.5 pr-2">{TRUSS_GROUPS[g]}</td><td className="pr-2">{x.count > 1 ? "2-" : ""}{SYM[x.section.type] ?? ""} {x.section.name}</td>
+                  <td className="pr-2 tabular-nums">{c.comp ? "−" : "+"}{fmt(Math.abs(c.N), 0)}</td><td className="pr-2 tabular-nums">{fmt(c.M, 1)}</td>
+                  <td className="pr-2 tabular-nums">{fmt(c.KLrIn, 0)} / {fmt(c.KLrOut, 0)} ≤ {c.limit}</td>
+                  <td className="pr-2 tabular-nums">{c.comp ? `fa ${fmt(c.fa, 0)} / Fa ${fmt(c.Fa, 0)}` : `ft ${fmt(c.fa, 0)} / Ft ${fmt(c.Ft, 0)}`}{c.fb ? ` · fb ${fmt(c.fb, 0)} / ${fmt(c.Fb, 0)}` : ""}</td>
+                  <td className="pr-2">{c.eq}</td><td className="pr-2 tabular-nums">{fmt(Math.max(c.util, c.slender), 2)}</td><td>{res("อะเส", x.ok)}</td>
+                </tr>); })}
+              <tr><td className="py-0.5 pr-2">ทั้งโครง</td><td colSpan={6} className="pr-2">ระยะแอ่นตัว Δ = {fmt(tr.d, 2)} ≤ {fmt(tr.dAllow, 2)} ซม. · แรงปฏิกิริยา {fmt(tr.R[0], 0)} / {fmt(tr.R[1], 0)} กก.</td>
+                <td className="pr-2 tabular-nums">{fmt(tr.defl, 2)}</td><td>{res("อะเส", tr.d <= tr.dAllow)}</td></tr>
+            </tbody>
+          </table>
+        </div>); })}
+  </>);
 }
 
 // bending members: the standard check sheet (ReportKit CheckSheet via CheckSheets RoofSheet) — section, M, fb ≤ Fb, deflection (มม.)
@@ -154,10 +197,11 @@ export function RoofReport({ roof, project , bare = false, nb = null, mark = () 
                   <tr key={m.id} className="border-b border-gray-100">
                     <td className="py-0.5 pr-2 font-semibold" style={{ color: m.color }}>{m.tag}{m.typeName ? ` (${m.typeName})` : ""}</td><td className="pr-2">{m.inner ? "ช่วงใน (รับดั้ง)" : m.label.replace("อะเส ", "")}</td>
                     <td className="pr-2 tabular-nums">{fmt(m.span, 2)}</td><td className="pr-2">{secText(m)}</td>
-                    <td className="pr-2 tabular-nums">{m.r.cont ? `+${fmt(m.r.Mpos, 0)} / −${fmt(m.r.Mneg, 0)}` : fmt(m.r.Mx, 1)}</td><td className="pr-2 tabular-nums">{fmt(m.r.fb, 0)} / {fmt(m.r.Fb, 0)}</td>
+                    <td className="pr-2 tabular-nums">{m.r.truss ? "—" : m.r.cont ? `+${fmt(m.r.Mpos, 0)} / −${fmt(m.r.Mneg, 0)}` : fmt(m.r.Mx, 1)}</td><td className="pr-2 tabular-nums">{m.r.truss ? `อัตราส่วนสูงสุด ${fmt(m.r.truss.util, 2)} (ตารางโครงถัก)` : `${fmt(m.r.fb, 0)} / ${fmt(m.r.Fb, 0)}`}</td>
                     <td className="pr-2 tabular-nums">{fmt(m.r.d, 2)} / {fmt(m.r.dAllow, 2)}</td><td>{res("อะเส", m.r.ok)}</td>
                   </tr>))}</tbody>
               </table>
+              {plates.some((m) => m.truss) && <TrussSection plates={plates.filter((m) => m.truss)} res={res} />}
               {(dz.plateLines ?? []).length > 0 && (<>
                 <Sub>อะเสต่อเนื่อง — น้ำหนัก แรงเฉือน และโมเมนต์ของแต่ละแนว</Sub>
                 <p className="text-[9pt] text-gray-600">น้ำหนักแผ่ = แรงปฏิกิริยาจันทัน + น้ำหนักเหล็กของแต่ละช่วง · แรงจุด = ดั้ง / ตุ๊กตา / อะเสช่วงในที่วางบนแนว · ▲ = เสา · โมเมนต์ลบที่หัวเสาให้ต่อเหล็กเต็มหน้าตัด หรือวางรอยต่อห่างจากเสาประมาณ 0.2 L</p>

@@ -11,6 +11,7 @@ import { sectionBarSpec, sectionNotes, extraFootnote, hasExtras, cantNote } from
 import { ELEVATION_SAMPLE } from "./elevationSample.js";
 import { DXF2010 } from "./dxfTemplate2010.js";
 import { dimItem, dimParts, dimText } from "../engine/dimParts.js";
+import { trussDetailModel } from "../engine/roofTruss.js";
 
 // sheets (user 2026-11-18, their A3 sheet EN-08 "แบบขยายคาน" as the model): A3 at 1:25 drawn in metres = 10.50 × 7.425, drawing area
 // inside the red border, title column on the right (fields filled from the project data, logo area left empty, Dwg / Sheet No. empty —
@@ -283,6 +284,19 @@ export function downloadText(text, name, type = "application/dxf") {
 export function stairSheetsDxf(secs, project = {}, title = "แบบขยายบันได") {
   const d = new Dxf(), n = modelSheets(d, secs, project, title, 0);
   return { dxf: d.toString(), sheets: n };
+}
+// lattice wall-plate trusses (2026-12-03): one elevation per truss (identical ones once, with their tags), 1:25 (1:50 for spans > 7.5 m)
+export function trussSheetsDxf(plates, project = {}, title = "แบบขยายอะเสโครงถัก") {
+  const by = new Map();
+  for (const m of plates.filter((x) => x.r?.truss)) {
+    const t = m.r.truss, key = [t.shape.L.toFixed(2), t.shape.depth, t.shape.n, ...Object.values(t.groups).map((g) => `${g.count}${g.section.name}`)].join("|");
+    if (!by.has(key)) by.set(key, { t, tags: [] });
+    by.get(key).tags.push(m.tag);
+  }
+  const secs = [...by.values()].map(({ t, tags }) => ({ model: trussDetailModel(t, { k: t.shape.L > 7.5 ? 0.5 : 1, title: `อะเสโครงถัก ${tags.join(", ")}` }) }));
+  if (!secs.length) return { error: "ยังไม่มีช่วงที่เป็นโครงถัก" };
+  const d = new Dxf(), n = modelSheets(d, secs, project, title, 0);
+  return { dxf: d.toString(), sheets: n, types: secs.length };
 }
 // models packed in rows on A3 1:25 sheets placed from x = X0 (stairs, footing details); returns the number of sheets
 export function modelSheets(d, secs, project, title, X0 = 0, first = 1, total = 0) {

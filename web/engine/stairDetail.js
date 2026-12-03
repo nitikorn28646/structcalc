@@ -218,7 +218,7 @@ export function stairDetailModel(o) {
 
 // rough text width (Thai upper / lower marks take no width)
 export const textW = (s, h) => [...String(s)].filter((ch) => !/[ัิ-ฺ็-๎]/.test(ch)).length * h * 0.6;
-function bbox(P, pad) {
+export function bbox(P, pad) {
   let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity;
   const add = (x, y) => { a = Math.min(a, x); b = Math.min(b, y); c = Math.max(c, x); d = Math.max(d, y); };
   for (const p of P) {

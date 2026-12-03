@@ -41,7 +41,7 @@ export const partPrefix = (i) => (i === 0 ? "" : `P${i + 1}:`);
 export function partDesign(d, i) {
   if (i === 0 || !d) return d;
   const pre = partPrefix(i), strip = (m) => (m ? Object.fromEntries(Object.entries(m).filter(([k]) => k.startsWith(pre)).map(([k, v]) => [k.slice(pre.length), v])) : m);
-  return { ...d, memberPick: strip(d.memberPick), memberCount: strip(d.memberCount), memberType: strip(d.memberType), plateDiv: strip(d.plateDiv) };
+  return { ...d, memberPick: strip(d.memberPick), memberCount: strip(d.memberCount), memberType: strip(d.memberType), plateDiv: strip(d.plateDiv), memberTruss: strip(d.memberTruss) };
 }
 // one result for the whole roof: faces / lines / members of every part together (each tagged with its part), ids / tags / labels of
 // parts 2… prefixed, totals added, ok = every part ok. runs[i] = { g, fr, dz } of part i (or { error }).

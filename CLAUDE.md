@@ -1042,3 +1042,19 @@ FALLBACK (wideGen) for spans no allowed width carries up to h 0.80, then the big
 within 2db of the bend; 8db / 15 cm kept) → step joints (and depth-joint bottom hooks) fit columns more often; check sheet shows × 0.8, joint detail
 draws the close ties + label, LEVEL_REFS / DXF table note. Clause UNVERIFIED vs ว.ส.ท. User's _u5 (law, wsd, k 5): cover 3 → 65/65 up to 20×80;
 cover 3 + ties → 65/65, all 20×40 / 20×50. Repair last resort also tiers: allowed widths + DB20 → fallback widths → big. Yasothon types all 20 wide by default (regress identical — project types). beamtypes 17, levels 29.
+LATTICE WALL PLATES P1 (2026-12-03, user "อะเสยาวๆ มันไม่มีขาย … โครงหลังคาแบบถัก"; chose: wall plates + roof trusses (P2), section per member group,
+Warren with automatic depth): engine/roofTruss.js — trussShape (depth ≈ L/10 ≥ minDepth 0.30 in 5 cm steps, panels ≈ 45° = L/(2·depth), both
+editable), trussGeometry (top-chord bearing: top joints at the plate level = supports, bottom joints at half panels, extra top joints under point
+loads), solveTruss2D (3 DOF/joint, chords = continuous beam elements E A I with the top-chord UDL as fixed-end forces, webs = pin-ended bars,
+tiny rotational springs), checkMember (ASD AISC 1989: tension ft ≤ 0.6Fy, L/r ≤ 300; compression Fa = post() formula K = 1, KL/r ≤ 200;
+H1-1/H1-2 Cm 0.85 or H1-3; in-plane = node to node with rx/Sx, out of plane: top chord braced at the rafter spacing, bottom chord at
+braceBot (default the whole span), webs own length; 2C = 2 × A/I/S with the single radii), designTruss (each group fixed or lightest passing of
+its type, 4 passes; deflection of the whole truss ≤ L/360 | L/240). roofMembers: d.memberTruss[id] true/false per span, d.trussOver (m) = every
+simple span longer than that, d.truss {top, bot, web, cTop, cBot, cWeb, depth, minDepth, panels, braceBot}; a truss span is a simple span
+(left out of the continuous plate lines, cantilever spans never), member r = { truss, section = top chord, fb = util·Fb, d, dAllow, Rl, Rr }, bear
+at both ends, weight = truss weight; interior plates (B) too. UI: อะเส tab panel "อะเสโครงถัก (Warren)" (TrussInputs), span table shows the truss,
+PlatePick ชนิด select + TrussElevation; Roof3D draws chords / webs; report: plate table, sub-section per truss (elevation, governing member per
+group with N, M, KL/r, stresses, equation, ratio, deflection, reactions; "joints / welds not checked"), schedule one line per group. Tests:
+cli/truss-check.mjs 30 (method of sections, virtual work, web V/sinα, Fa = post, H1-3, design ΣR, depth rules; in the gate), cli/roof-truss.cjs
+(browser: Yasothon trussOver 3 → 18 trusses pass, ΣR = loads, load down = rolled sections ± steel weight). Joints NOT designed. DXF: อะเส tab button "ส่งออก DXF รูปด้านโครงถัก" → beamDetailDxf trussSheetsDxf (identical trusses once with
+their tags, roofTruss trussDetailModel: chords / webs / supports / panel + depth + span dims / group labels, 1:25, 1:50 when L > 7.5 m; ezdxf 0 errors). P2 (roof trusses replacing rafters) not built yet.
