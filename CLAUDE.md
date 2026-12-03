@@ -1041,4 +1041,4 @@ FALLBACK (wideGen) for spans no allowed width carries up to h 0.80, then the big
 (step 0 "ปลอกเสาถี่ ≤ 3db ที่ขอยึด…"): floor.js hookFit ldh × 0.8 (ACI 318-11 12.5.3(b): column ties ≤ 3db over the 90° hook tail + bend, first
 within 2db of the bend; 8db / 15 cm kept) → step joints (and depth-joint bottom hooks) fit columns more often; check sheet shows × 0.8, joint detail
 draws the close ties + label, LEVEL_REFS / DXF table note. Clause UNVERIFIED vs ว.ส.ท. User's _u5 (law, wsd, k 5): cover 3 → 65/65 up to 20×80;
-cover 3 + ties → 65/65, all 20×40 / 20×50. Yasothon types all 20 wide by default (regress identical — project types). beamtypes 17, levels 29.
+cover 3 + ties → 65/65, all 20×40 / 20×50. Repair last resort also tiers: allowed widths + DB20 → fallback widths → big. Yasothon types all 20 wide by default (regress identical — project types). beamtypes 17, levels 29.

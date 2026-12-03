@@ -248,10 +248,14 @@ export function generateBeamTypes(frame, k, g0 = null) {
         if (grown) types[ti] = { ...t, ...grown, name: t.name };
         else { const gR = { ...bigGen(g), bars: [...new Set([...g.bars, "DB 20"])] }; // last resort only: DB20 (user habit DB12 → DB16 → DB20) and the big sections
           if (types.length >= k + 2) { // enough types already (user: few sections in a building): this type grows for all the spans using it
-            const mine = r.floors.flatMap((a) => a.spans).filter((sp) => sp.typeIdx === ti).map((sp) => ({ ...sp, vDone: true })), dm = designGroup(mine, f.mat, gR);
+            const mine = r.floors.flatMap((a) => a.spans).filter((sp) => sp.typeIdx === ti).map((sp) => ({ ...sp, vDone: true }));
+            const dm = designGroup(mine, f.mat, { ...g, bars: gR.bars }) ?? (hasWide(g) ? designGroup(mine, f.mat, { ...wideGen(g), bars: gR.bars }) : null) ?? designGroup(mine, f.mat, gR);
             if (dm) types[ti] = { ...dm.t, name: t.name, auto: true }; continue; }
-          const dg = designGroup(sps.map((sp) => ({ ...sp, vDone: true })), f.mat, gR); // one type for all of them if one passes, else one each
-          for (const d of (dg ? [dg] : sps.map((sp) => designGroup([{ ...sp, vDone: true }], f.mat, gR))).filter(Boolean))
+          // allowed widths first (with DB20), then the fallback widths, then the big sections (user 2026-12-03: no 25 wide while 20 can do it)
+          const tiers = [{ ...g, bars: gR.bars }, ...(hasWide(g) ? [{ ...wideGen(g), bars: gR.bars }] : []), gR], xs = sps.map((sp) => ({ ...sp, vDone: true }));
+          let ds = null; for (const gt of tiers) { const dg = designGroup(xs, f.mat, gt); if (dg) { ds = [dg]; break; } }
+          if (!ds) ds = xs.map((x) => { for (const gt of tiers) { const d = designGroup([x], f.mat, gt); if (d) return d; } return null; });
+          for (const d of ds.filter(Boolean))
             if (!types.some((x) => JSON.stringify({ ...x, name: "", auto: true }) === JSON.stringify({ ...d.t, name: "", auto: true }))) types.push({ ...d.t, name: `B${types.length + 1}`, auto: true }); } // nothing in this b × h: an own type for these spans (auto beams take it)
       }
     }
