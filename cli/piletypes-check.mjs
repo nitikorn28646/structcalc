@@ -31,7 +31,8 @@ for (const p of projects) {
   // standards F1–F4 first (user 2026-12-01): k 3 uses at least one, with the standard names; off → none; 1-pile caps คว่ำ by default
   { const g = generatePileTypes(fr, res, 3), g0 = generatePileTypes(fr, res, 3, undefined, { std: false }), a = applyPileTypes(fr, g), r3 = analyzeFrame({ ...fr, ...a });
     const stdT = a.footTypes.filter((t) => t.std);
-    ok(`${p}: standard types tried first (names kept)`, stdT.length > 0 && stdT.every((t) => STD_PILE_TYPES.some((s) => s.name === t.name && s.pile === t.pile && s.w === t.w)) && !g0.types.some((t) => t.std), stdT.map((t) => t.name).join(", "));
+    ok(`${p}: standard types tried first (named in order, stdName kept)`, stdT.length > 0 && stdT.every((t) => STD_PILE_TYPES.some((s) => s.name === t.stdName && s.pile === t.pile && s.w === t.w)) && !g0.types.some((t) => t.std), stdT.map((t) => `${t.name}=${t.stdName}`).join(", ")) ;
+    ok(`${p}: auto names in order`, a.footTypes.filter((t) => t.autoPile).every((t, j, arr) => j === 0 || +t.name.slice(1) > +arr[j - 1].name.slice(1)), a.footTypes.filter((t) => t.autoPile).map((t) => t.name).join(", "));
     const one = r3.footings.filter((f) => f.n === 1 && f.inp);
     ok(`${p}: 1-pile caps คว่ำ by default (top bars drawn)`, one.length > 0 && one.every((f) => f.inp.capTop === true));
     const up = analyzeFrame({ ...fr, ...a, footTypes: a.footTypes.map((t) => (t.n === 1 ? { ...t, cap: "up" } : t)) });

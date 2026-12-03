@@ -81,10 +81,10 @@ export function generatePileTypes(frame, res, k, piles = PILE_AUTO, opt = {}) {
 export function applyPileTypes(frame, gen) {
   const types = frame.footTypes ?? [], pick = frame.footPick ?? {};
   const keep = types.map((t, i) => [t, i]).filter(([t]) => !t.autoPile), map = Object.fromEntries(keep.map(([, i], j) => [i, j]));
-  // standard types keep their own name (F1–F6) when no kept type has it; the others take the next free F…
-  const used = new Set(keep.map(([t]) => t.name)), names = gen.types.map((t) => (t.std && t.name && !used.has(t.name) ? (used.add(t.name), t.name) : null));
-  for (let i = 1, g = 0; g < names.length; g++) if (!names[g]) { while (used.has(`F${i}`)) i++; names[g] = `F${i}`; used.add(names[g]); }
-  const footTypes = [...keep.map(([t]) => t), ...gen.types.map((t, g) => ({ ...t, name: names[g] }))];
+  // generated types are named in order F1, F2 … (skipping names of kept types); a standard type remembers its own name in stdName
+  const used = new Set(keep.map(([t]) => t.name)), names = [];
+  for (let i = 1, g = 0; g < gen.types.length; g++) { while (used.has(`F${i}`)) i++; names[g] = `F${i}`; used.add(names[g]); }
+  const footTypes = [...keep.map(([t]) => t), ...gen.types.map((t, g) => ({ ...t, name: names[g], ...(t.std ? { stdName: t.stdName ?? t.name } : {}) }))];
   const footPick = Object.fromEntries(Object.entries(pick).filter(([, v]) => map[v] != null).map(([s, v]) => [s, map[v]]));
   gen.stacks.forEach((ss, g) => ss.forEach((s) => { footPick[s] = keep.length + g; }));
   return { footTypes, footPick };

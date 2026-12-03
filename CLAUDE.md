@@ -1033,3 +1033,5 @@ cli/autoslab-check.mjs 7/7 (in the gate). STD_PILE_TYPES + F5 2×S-22 @0.80 1.60
 the same search returns F4's 6 / 11). BUG FIXED: stdFor accepted a standard when bearing failed by filtering keys ending in "Ok" — AsOkL / AsOkS were
 skipped (a standard below minimum steel could pass); now an explicit check list. UI label "F1–F6". piletypes-check 37/37. User's _u5 (wsd): k 3 →
 F5 + F4 + F1, 27 piles, 16/16.
+PILE TYPE NAMES (2026-12-03, user "ทำไมมันไม่เรียงชื่อใหม่"): applyPileTypes names generated pile types F1, F2 … in order (heaviest group first,
+names of kept hand-made types skipped); a standard type keeps its identity in stdName → tag "= มาตรฐาน F4" in the type table. piletypes-check 39/39.
