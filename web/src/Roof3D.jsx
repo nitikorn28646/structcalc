@@ -48,14 +48,27 @@ const plateDim = (m) => { const [dmm, bmm] = m.r ? m.r.section.name.split("x").m
 export const RAFTER_SEAT = 0.155;
 export const roofSeat = (plates) => (plates?.length ? Math.max(...plates.map((m) => plateDim(m).dep)) : 0) + RAFTER_SEAT;
 
-export function RoofFrameMembers({ g, fr, plates, Z0 = 0, onPick = null, loose = [] }) {
+// trussed roof (ระบบโครงถัก): every part's designRoof trussRoof; in that system there are no rafters / supports / ridge-hip beams / posts
+export const trussesOf = (dz) => (dz ? [dz.trussRoof, ...(dz.parts ?? []).slice(1).map((p) => p.trussRoof)].filter(Boolean) : []);
+const TC = { common: "#b54708", girder: "#c4320a", gable: "#dc6803", hip: "#3e63dd", jack: "#0e9384" };
+function Trusses({ tsys, Z }) {
+  return tsys.flatMap((TR, k) => TR.trusses.filter((t) => t.r?.geo).map((t, i) => {
+    const at = (nd) => [t.a[0] + t.u[0] * nd.x, t.a[1] + t.u[1] * nd.x, TR.H + nd.y];
+    return <group key={`${k}-${i}`}>{t.r.members.map((e, j) => { const s = t.r.groups[e.g]?.section, sz = s ? Math.min(...s.name.split("x").slice(0, 2).map(Number)) / 1000 : 0.05;
+      return <Member key={j} p={at(t.r.geo.nodes[e.i])} q={at(t.r.geo.nodes[e.j])} w={e.g === "web" ? sz * 0.7 : sz} h={sz} dz={Z} color={TC[t.kind]} />; })}</group>;
+  }));
+}
+
+export function RoofFrameMembers({ g, fr, plates, Z0 = 0, onPick = null, loose = [], tsys = [] }) {
+  if (tsys.length) fr = { ...fr, rafters: [], supports: [], posts: [] };
   const isLoose = (p) => loose.some((q) => Math.hypot(q[0] - p.x, q[1] - p.y) < 0.05);
   const list = plates ?? (g.parts ?? [g]).flatMap((gp) => gp.pts.map((p, i) => ({ p: [...p, gp.H], q: [...gp.pts[(i + 1) % gp.pts.length], gp.H] }))), seat = roofSeat(list), Z = Z0 + seat;
   return (<>
               {fr.purlins.map((m, i) => <Member key={`p${i}`} {...m} w={0.05} h={0.1} dz={Z + 0.04} color={FC.purlin} />)}
               {fr.rafters.map((m, i) => <Member key={`r${i}`} {...m} w={0.05} h={0.15} dz={Z - 0.08} color={FC.rafter} />)}
               {fr.supports.map((s, i) => <Member key={`s${i}`} p={[...s.a, s.za]} q={[...s.b, s.zb]} w={0.1} h={0.15} dz={Z - 0.24} color={FC.support} />)}
-              {g.lines.filter((l) => l.type === "ridge" || l.type === "hip" || l.type === "valley").map((l, i) => <Member key={`l${i}`} p={l.p} q={l.q} w={0.1} h={0.2} dz={Z - 0.12} color={LINE_COLORS[l.type]} />)}
+              {tsys.length > 0 && <Trusses tsys={tsys} Z={Z0 + seat - RAFTER_SEAT} />}
+              {!tsys.length && g.lines.filter((l) => l.type === "ridge" || l.type === "hip" || l.type === "valley").map((l, i) => <Member key={`l${i}`} p={l.p} q={l.q} w={0.1} h={0.2} dz={Z - 0.12} color={LINE_COLORS[l.type]} />)}
               {list.map((m, i) => {
                 // wall plate: bottom on the column top / RC beam at H (p, q are at H)
                 const { dep, wid } = plateDim(m);
@@ -70,7 +83,7 @@ export function RoofFrameMembers({ g, fr, plates, Z0 = 0, onPick = null, loose =
   </>);
 }
 
-export default function Roof3D({ g, fr, hover, plates, dark = false, className = "", onPick = null, loose = [] }) {
+export default function Roof3D({ g, fr, hover, plates, dark = false, className = "", onPick = null, loose = [], tsys = [] }) {
   const geo = useMemo(() => {
     const walls = (g.parts ?? [g]).map((gp) => ({ shape: new THREE.Shape(gp.pts.map(([x, y]) => new THREE.Vector2(x, y))), H: gp.H })); // one block per roof part (multi-level)
     return { faces: g.faces.map((f) => ({ gable: f.gable, geom: faceGeometry(f) })), walls };
@@ -99,7 +112,7 @@ export default function Roof3D({ g, fr, hover, plates, dark = false, className =
                   color={f.gable ? (dark ? "#8a93b8" : "#d0d5dd") : dark ? "#7b8cff" : "#8fa3ff"} transparent opacity={fr ? 0.14 : f.gable ? 0.55 : 0.8} depthWrite={!fr} />
               </mesh>
             ))}
-            {fr && <RoofFrameMembers g={g} fr={fr} plates={plates} onPick={onPick} loose={loose} />}
+            {fr && <RoofFrameMembers g={g} fr={fr} plates={plates} onPick={onPick} loose={loose} tsys={tsys} />}
             {hover && <Member p={hover.p} q={hover.q} w={0.4} h={0.4} dz={hover.group === "plate" ? 0.1 : seat - 0.12} color="#f59e0b" xray />}
             {!fr && g.lines.map((l, i) => <Line key={i} points={[to3(l.p), to3(l.q)]} color={LINE_COLORS[l.type]} lineWidth={l.type === "eave" ? 1.5 : 3} />)}
           </group>
@@ -111,6 +124,7 @@ export default function Roof3D({ g, fr, hover, plates, dark = false, className =
       </Canvas>
       <div className="pointer-events-none absolute bottom-2 left-3 flex gap-3 text-[11px] text-gray-500">
         {fr && <span className="flex items-center gap-1"><i className="h-2 w-2 rounded-full" style={{ background: FC.plate }} />อะเส</span>}
+        {fr && tsys.length > 0 && <span className="flex items-center gap-1"><i className="h-2 w-2 rounded-full" style={{ background: TC.common }} />โครงถัก</span>}
         {[["ridge", "อกไก่"], ["hip", "ตะเข้สัน"], ["valley", "ตะเข้ราง"], ["rake", "ปั้นลม"]].map(([k, t]) => (
           <span key={k} className="flex items-center gap-1"><i className="h-2 w-2 rounded-full" style={{ background: LINE_COLORS[k] }} />{t}</span>
         ))}

@@ -14,10 +14,11 @@ import { Badge } from "./ui.jsx";
 import { Field, NumberInput, Select, inputCls as SEL } from "./ui.jsx";
 import { CheckRow, List, Panel, Row, Section, btnCls, btnGhost } from "./PanelKit.jsx";
 import { fmt } from "./beamModel.js";
-import Roof3D, { LINE_COLORS } from "./Roof3D.jsx";
+import Roof3D, { LINE_COLORS, trussesOf } from "./Roof3D.jsx";
 import { downloadDxf, plateModel, roofPlanModel } from "./drawings.js";
 import { PlateInputs, PlatePick, PlatePlan, PlateTable, platesOf } from "./PlateView.jsx";
 import DrawBoard from "./DrawBoard.jsx";
+import { TrussSystemPanel } from "./TrussSystem.jsx";
 
 echarts.use([BarChart, GridComponent, TooltipComponent, SVGRenderer]);
 
@@ -58,9 +59,14 @@ export function splitPlates(roof) {
   return { plates: all.filter(out), innerPlates: all.filter((l) => !out(l)) };
 }
 
+// trussed roof: the plan / 3D framing shows the trusses in place of the rafters (no supports / posts in that system)
+function trussFrame(fr, TR) {
+  const rafters = TR.trusses.map((t) => ({ p: [...t.a, TR.H], q: [t.a[0] + t.u[0] * t.S, t.a[1] + t.u[1] * t.S, TR.H], truss: t.kind, tag: t.tag }));
+  return { ...fr, rafters, supports: [], posts: fr.posts.filter((p) => p.wallTop), trussMode: true, totals: { ...fr.totals, rafter: TR.trusses.reduce((a, t) => a + t.S, 0) } };
+}
 function runPart(roof0, sk) {
   const roof = { ...roof0, ...splitPlates(roof0) };
-  try { const g = roofGeometry(roof, sk); const fr = frameRoof(g, roof, roof.supports ?? (roof.design?.autoSupports === true ? null : [])); /* สะพาน: none unless drawn or "auto" ticked (user 2026-11-05: auto ones looked like real members) */ return { g, fr, dz: designRoof(g, fr, roof, partDesign(roof.design, roof.partIdx ?? 0)) }; } catch (e) { return { error: e.message }; }
+  try { const g = roofGeometry(roof, sk); const fr = frameRoof(g, roof, roof.supports ?? (roof.design?.autoSupports === true ? null : [])); /* สะพาน: none unless drawn or "auto" ticked (user 2026-11-05: auto ones looked like real members) */ const dz = designRoof(g, fr, roof, partDesign(roof.design, roof.partIdx ?? 0)); return { g, fr: dz.trussRoof ? trussFrame(fr, dz.trussRoof) : fr, dz }; } catch (e) { return { error: e.message }; }
 }
 // every roof part (engine/roofParts.js) designed on its own, one merged result; a one-part roof = exactly runPart (old files unchanged)
 const runCache = new WeakMap();
@@ -419,13 +425,14 @@ export function RoofPage({ roof: roofAll, set: setAll, dark, onFromFrame = null,
           </div>
         </Panel>}
         {mode === "plate" && g ? <PlateInputs d={roof.design} setD={setD} g={g} plates={pl.plates} sizes={pl.sizes} setInner={(v) => set("innerPlates", v)} onAutoInner={() => set("innerPlates", autoInnerPlates(g, fr))} drawn={!!roof.plates?.length} cols={!!roof.columns?.length} /> : mode === "loads" ? <LoadInputs d={roof.design} set={setD} g={g} onRoofing={(v) => TILES.includes(v) && (roof.frame.purlinSp < BATTEN_RANGE[0] || roof.frame.purlinSp > BATTEN_RANGE[1]) && set("frame", { ...roof.frame, purlinSp: 0.32 })} /> : mode === "design" ? <DesignInputs d={roof.design} set={setD} /> : mode === "frame" ? (<>
+        <TrussSystemPanel d={roof.design} setD={setD} dz={dz} />
         <Panel title="ระยะโครงหลังคา" icon={Ruler}>
           <div className="grid grid-cols-2 gap-3">
             {fv("rafterSp", "ระยะจันทัน", "m", "0.1")}{fv("purlinSp", "ระยะแป (ตามแนวเอียง)", "m", "0.05")}
             {fv("maxSpan", "ช่วงจันทันสูงสุด", "m", "0.1")}{fv("postSp", "ระยะดั้ง / ตุ๊กตา", "m", "0.1")}
           </div>
         </Panel>
-        <Panel title="สะพานรับจันทัน" icon={GitCommitHorizontal} hint={`ลากปลายเพื่อปรับ · ลากกลางเส้นเพื่อย้ายทั้งเส้น · ${roof.supports ? "แก้ไขเองแล้ว" : "วางอัตโนมัติตามช่วงจันทันสูงสุด"}`}>
+        {roof.design?.roofSystem !== "truss" && <Panel title="สะพานรับจันทัน" icon={GitCommitHorizontal} hint={`ลากปลายเพื่อปรับ · ลากกลางเส้นเพื่อย้ายทั้งเส้น · ${roof.supports ? "แก้ไขเองแล้ว" : "วางอัตโนมัติตามช่วงจันทันสูงสุด"}`}>
           {/* user 2026-11-04: on an RC ring beam the engineer places the supports — no automatic ones */}
           <List>
             <CheckRow checked={roof.design?.autoSupports === true && !roof.supports} onChange={(on) => { setD("autoSupports", on); if (on) set("supports", null); else if (!roof.supports) set("supports", []); }}
@@ -442,7 +449,7 @@ export function RoofPage({ roof: roofAll, set: setAll, dark, onFromFrame = null,
             <button onClick={() => { set("supports", [...supList(), { a: [cx - 2, cy], b: [cx + 2, cy] }]); setSel(fr.supports.length); }} className={`${btnCls} justify-center py-1.5`}><Plus className="h-3.5 w-3.5" />เพิ่มสะพาน</button>
             <button onClick={() => { set("supports", null); setSel(null); }} className={`${btnGhost} py-1.5`}><Wand2 className="h-3.5 w-3.5" />จัดวางอัตโนมัติ</button>
           </div>
-        </Panel>
+        </Panel>}
         </>) : (
         <Panel title="มุมผนัง / แนวอะเส" icon={Ruler} hint="ลากจุดในแปลนเพื่อย้าย · กด + กลางขอบเพื่อเพิ่มจุด · กดป้ายเพื่อสลับ จั่ว / ปั้นหยา / มนิลา">
           <List>
@@ -467,7 +474,7 @@ export function RoofPage({ roof: roofAll, set: setAll, dark, onFromFrame = null,
             : mode === "design" && dz ? [["น้ำหนักเหล็กรวม (กก.)", fmt(dz.weight, 0)], ["เหล็กต่อพื้นที่ (กก./ม²)", fmt(dz.weight / (all.g?.roofArea ?? g.roofArea), 2)],
             ["แป", dz.rows[0].r.section.name], ["จันทัน", dz.rows[1].r.section.name], ["หน่วยแรงสูงสุด", `${fmt(Math.max(...dz.rows.map((x) => x.stress)) * 100, 0)}%`],
             ["ระยะแอ่นสูงสุด", `${fmt(Math.max(...dz.rows.map((x) => x.defl)) * 100, 0)}%`], ["ผ่าน (กลุ่ม)", `${dz.rows.filter((x) => x.r.ok).length}/${dz.rows.length}`], ["สรุป", dz.ok ? "ผ่านทุกข้อ" : "ยังไม่ผ่าน"]]
-            : mode === "frame" && fr ? [["พื้นที่มุงจริง (ม²)", fmt(g.roofArea, 2)], ["จันทัน (ตัว)", fr.rafters.length], ["ช่วงจันทันยาวสุด (ม.)", fmt(fr.maxSpan, 2)],
+            : mode === "frame" && fr ? [["พื้นที่มุงจริง (ม²)", fmt(g.roofArea, 2)], [fr.trussMode ? "โครงถัก (ตัว)" : "จันทัน (ตัว)", fr.rafters.length], ["ช่วงจันทันยาวสุด (ม.)", fmt(fr.maxSpan, 2)],
             ["ยื่นชายคา (ม.)", fmt(fr.maxCant, 2)], ["แป (ม.)", fmt(fr.totals.purlin, 1)], ["สะพาน (เส้น)", fr.supports.length],
             ["ดั้ง (ต้น)", fr.posts.filter((p) => p.kind === "ดั้ง").length], ["ตุ๊กตา (ต้น)", fr.posts.filter((p) => p.kind === "ตุ๊กตา").length]]
             : [["พื้นที่ใต้หลังคา (ม²)", fmt(g.planArea, 2)], ["พื้นที่มุงจริง (ม²)", fmt(g.roofArea, 2)], ["ความสูงยอด (ม.)", fmt(g.top, 2)],
@@ -486,7 +493,7 @@ export function RoofPage({ roof: roofAll, set: setAll, dark, onFromFrame = null,
           ) : mode === "design" ? <MemberTable dz={all.dz} d={roof.design} setD={setD} setHover={setHover} /> : <div className="h-full rounded-xl bg-gray-50 p-2"><PlanEditor roof={roof} set={set} g={g} fr={fr} mode={mode} sel={sel} setSel={setSel} dark={dark} /></div>
         )}
   </div>);
-  const roof3d = all.g && <Roof3D loose={all.dz?.loose ?? []} onPick={mode === "plate" || mode === "design" ? (m) => setHover(m) : null} g={all.g} fr={mode !== "shape" ? all.fr : null} hover={mode === "design" || mode === "plate" ? hover : null} plates={mode === "design" || mode === "plate" ? plAll.plates : null} dark={dark} className="h-full min-h-[300px] overflow-hidden rounded-xl border border-gray-200" />;
+  const roof3d = all.g && <Roof3D tsys={trussesOf(all.dz)} loose={all.dz?.loose ?? []} onPick={mode === "plate" || mode === "design" ? (m) => setHover(m) : null} g={all.g} fr={mode !== "shape" ? all.fr : null} hover={mode === "design" || mode === "plate" ? hover : null} plates={mode === "design" || mode === "plate" ? plAll.plates : null} dark={dark} className="h-full min-h-[300px] overflow-hidden rounded-xl border border-gray-200" />;
   const all3d = frame && res ? <Frame3D frame={frame} res={res} cur={frame.floors.length - 1} roof={roofAll} dark={dark} roofOn className="h-full min-h-[300px] overflow-hidden rounded-xl border border-gray-200" /> : roof3d;
   const views = [["2d", mode === "design" ? "ตาราง" : "แปลน 2D"], ["3d", "3D หลังคา"], ["all", "3D ทั้งหลัง"], ["split", "2D + 3D"]];
   const centre = view === "3d" ? roof3d : view === "all" ? all3d : view === "split" ? <div className="grid h-full min-h-0 grid-cols-2 gap-2"><div className="min-h-0">{plan}</div><div className="min-h-0">{all3d}</div></div> : plan;

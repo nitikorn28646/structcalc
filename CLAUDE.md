@@ -1064,3 +1064,18 @@ one passes and L ≤ d.stockLen 6 m, else truss: round 1 designs C, failing non-
 interior plates: C first, truss if it fails) | "truss" (every non-cantilever span). Per-span memberTruss still wins. UI select "ชนิดอะเสทั้งหลัง"
 (+ stock length) at the top of the truss panel; trussOver only shown with "c". roof-truss.cjs: weak C fixed 100x50 single → auto makes trusses, no
 C left failing; "truss" = all spans except cantilevers.
+TRUSSED ROOF SYSTEM (2026-12-03, user "จันทัน สะพานรับจันทันก็เป็นโครงทรัสหมด … ให้เลือกว่าจะคำนวณธรรมดาหรือโครงถัก"; answers: spacing by roofing · the program's
+section tables · hip ends girder + jack): roof.design.roofSystem "truss" (null = conventional, unchanged). engine/roofTrussSystem.js layoutTrusses (commons square to each
+ridge @ trussSpacing(d) = d.trussSp or tile 1.00 / metal 1.20, girder at a hip end, gable truss on a gable wall, jacks square to the eaves up to the hips / girders, hip trusses
+along the hip lines; corner wedges' area on the hip trusses so the trusses carry exactly the eave plan area), designOne (roofTruss solveTruss2D + checkMember; top chord
+q·trib·cosα + self weight, ceiling on the bottom chord, carried reactions as top-chord point loads; top braced at the purlin spacing, bottom at trussSys.braceBot 2.0 m;
+each group auto (lightest passing, minT) or fixed, single / double; deflection ≤ L/360 | L/240 d.trussDefl), designTrussRoof (jacks → hips → girders → commons / gables;
+types T / TG / G / H / J by kind + span + loads + sections). designRoof (roofMembers): in truss mode purlins / battens span Dp = truss spacing, q = (roofing + live + extra)/cosθ
++ purlin w/(s·cosθ) (gravity only), NO rafter / hip / valley / ridge / support / post design; truss ends on a wall-plate span = point loads on it (sp.wR = 0), on a span end /
+no span → bearDirect (roofLink unchanged); members group "truss" + row "โครงถักหลังคา"; dz.trussRoof / dz.system. Layout errors (valleys = L / T plans, no ridge) → warning +
+conventional design. UI: src/TrussSystem.jsx panel at the top of roof tab 4 (system select, spacing, sections per group + เดี่ยว/คู่, panel, bottom bracing, ceiling, minT,
+L/360|240, type list with % + elevation, DXF button → beamDetailDxf roofTrussSheetsDxf at 1:50); RoofPage trussFrame: plan / KPI show the trusses in place of rafters;
+Roof3D trussesOf(dz) → Trusses drawn on the plate tops (also Frame3D whole building); TrussElevation bounds from the nodes (roof trusses upright); trussDetailModel generic
+bounds; RoofReport §4 = TrussRoofSection (layout, load, method, type table, per type elevation + TrussTable; "joints / screws / wind uplift not checked"). Test
+cli/trusssys-check.cjs (browser, dev server): 4 rect roofs — load down = q·eave area + steel (0.00 %), each truss ΣR = applied, bearings on walls, all pass, designRoof
+down = trusses + plates, DXF types. NOT done: valleys (L / T) and pyramids, wind uplift, joints.

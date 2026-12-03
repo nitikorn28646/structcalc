@@ -23,7 +23,7 @@ function schedule(dz) {
     for (const m of x.members) {
       if (m.r.truss) { // lattice truss: one line per member group and section
         for (const [g, t] of Object.entries(m.r.truss.groups)) {
-          const k = `truss|${g}|${t.count}|${t.section.type}|${t.section.name}`, e = by.get(k) ?? { key: `${x.part ?? 0}-${x.key}-${k}`, label: `${x.label}โครงถัก — ${TRUSS_GROUPS[g]}`, count: t.count, r: { section: t.section, ok: true }, len: 0, weight: 0, ok: true };
+          const k = `truss|${g}|${t.count}|${t.section.type}|${t.section.name}`, e = by.get(k) ?? { key: `${x.part ?? 0}-${x.key}-${k}`, label: `${x.key === "truss" ? `${x.label} — ` : `${x.label}โครงถัก — `}${TRUSS_GROUPS[g]}`, count: t.count, r: { section: t.section, ok: true }, len: 0, weight: 0, ok: true };
           e.len += t.len; e.weight += t.weight; e.ok &&= m.r.ok; by.set(k, e);
         }
         continue;
@@ -51,7 +51,15 @@ function TrussSection({ plates, res }) {
           <Figure caption={`${m.tag} ${m.label.replace("อะเส ", "")} — ยาว ${fmt(tr.shape.L, 2)} ม. ลึก ${fmt(tr.shape.depth, 2)} ม. ${tr.shape.n} ช่อง · น้ำหนักเหล็ก ${fmt(tr.weight, 1)} กก. · ระยะแอ่น ${fmt(tr.d, 2)} / ${fmt(tr.dAllow, 2)} ซม.`}>
             <TrussElevation tr={tr} height={90} />
           </Figure>
-          <table className="mt-1 w-full border-collapse text-[9pt]">
+          <TrussTable tr={tr} res={res} cat="อะเส" />
+        </div>); })}
+  </>);
+}
+
+// one truss: governing member of each group (N, M, KL/r, stresses, equation, ratio) + the whole-truss deflection / reactions
+function TrussTable({ tr, res, cat }) {
+  return (
+    <table className="mt-1 w-full border-collapse text-[9pt]">
             <thead><tr className="border-b border-gray-300 text-left">{["กลุ่ม", "หน้าตัด", "N (กก.)", "M (กก.-ม.)", "KL/r (ใน / นอกระนาบ)", "หน่วยแรง (ksc)", "สมการ", "อัตราส่วน", "ผล"].map((h) => <th key={h} className="py-0.5 pr-2 font-semibold">{h}</th>)}</tr></thead>
             <tbody>{Object.entries(tr.groups).map(([g, x]) => { const c = x.gov.chk;
               return (
@@ -60,14 +68,47 @@ function TrussSection({ plates, res }) {
                   <td className="pr-2 tabular-nums">{c.comp ? "−" : "+"}{fmt(Math.abs(c.N), 0)}</td><td className="pr-2 tabular-nums">{fmt(c.M, 1)}</td>
                   <td className="pr-2 tabular-nums">{fmt(c.KLrIn, 0)} / {fmt(c.KLrOut, 0)} ≤ {c.limit}</td>
                   <td className="pr-2 tabular-nums">{c.comp ? `fa ${fmt(c.fa, 0)} / Fa ${fmt(c.Fa, 0)}` : `ft ${fmt(c.fa, 0)} / Ft ${fmt(c.Ft, 0)}`}{c.fb ? ` · fb ${fmt(c.fb, 0)} / ${fmt(c.Fb, 0)}` : ""}</td>
-                  <td className="pr-2">{c.eq}</td><td className="pr-2 tabular-nums">{fmt(Math.max(c.util, c.slender), 2)}</td><td>{res("อะเส", x.ok)}</td>
+                  <td className="pr-2">{c.eq}</td><td className="pr-2 tabular-nums">{fmt(Math.max(c.util, c.slender), 2)}</td><td>{res(cat, x.ok)}</td>
                 </tr>); })}
               <tr><td className="py-0.5 pr-2">ทั้งโครง</td><td colSpan={6} className="pr-2">ระยะแอ่นตัว Δ = {fmt(tr.d, 2)} ≤ {fmt(tr.dAllow, 2)} ซม. · แรงปฏิกิริยา {fmt(tr.R[0], 0)} / {fmt(tr.R[1], 0)} กก.</td>
-                <td className="pr-2 tabular-nums">{fmt(tr.defl, 2)}</td><td>{res("อะเส", tr.d <= tr.dAllow)}</td></tr>
+                <td className="pr-2 tabular-nums">{fmt(tr.defl, 2)}</td><td>{res(cat, tr.d <= tr.dAllow)}</td></tr>
             </tbody>
-          </table>
+    </table>
+  );
+}
+
+// trussed roof (ระบบโครงถัก, 2026-12-03): layout, load, method, one table + elevation per truss type
+function TrussRoofSection({ TR, res, n, chapter }) {
+  const KIND = { common: "โครงถักหลัก", girder: "โครงถักรับ (girder)", gable: "โครงถักหน้าจั่ว", jack: "โครงถักขาเดียว (jack)", hip: "โครงถักตะเข้ (hip)" };
+  return (
+    <Sec n={n} chapter={chapter} th="โครงถักหลังคา" en="Roof trusses"
+      intro={`ระบบโครงถักทั้งหลัง วางโครงถักหลักตั้งฉากกับอกไก่ทุกระยะ ${fmt(TR.s, 2)} ม. พาดจากผนังถึงผนัง ปลายปั้นหยาใช้โครงถักรับ (girder) รับโครงถักขาเดียว (jack) และโครงถักตะเข้ (hip) ปลายจั่ววางโครงถักหน้าจั่วบนผนังจั่ว ทางเดินแรง: jack → hip / girder → ผนัง`}>
+      <p className="text-[9pt] text-gray-600">น้ำหนักบนคอร์ดบน = {fmt(TR.q, 1)} กก./ม.² (แปลน: วัสดุมุง + น้ำหนักจร + น้ำหนักเพิ่ม ต่อ cosθ + แป/แปสำเร็จ) × ระยะรับน้ำหนักของแต่ละตัว · แรงปฏิกิริยาของตัวที่ฝากไว้ = แรงจุดบนตัวรับ ·
+        วิเคราะห์ 2 มิติ: คอร์ดต่อเนื่องรับแรงดัด ตัวเอียงต่อหมุด · ตรวจตาม ASD (AISC 1989): แรงดึง ≤ 0.6Fy, L/r ≤ 300 · แรงอัด Fa (K = 1), KL/r ≤ 200 · แรงอัดร่วมแรงดัด H1-1 / H1-2 (Cm = 0.85) หรือ H1-3 ·
+        คอร์ดบนยึดทางข้างทุกระยะแป คอร์ดล่างยึดทุก {fmt(TR.trusses[0]?.r?.braceBot ?? 0, 2)} ม. · ระยะแอ่น ≤ ช่วง/{TR.trusses[0]?.r?.dAllow ? Math.round((TR.trusses[0].S * 100) / TR.trusses[0].r.dAllow) : 360} ·
+        <b> ไม่ได้ตรวจรอยต่อ สกรู / สลัก / แผ่นต่อ และแรงลมยก (ตรวจเฉพาะน้ำหนักบรรทุกในแนวดิ่ง)</b></p>
+      <table className="mt-2 w-full border-collapse text-[9pt]">
+        <thead><tr className="border-b border-gray-300 text-left">{["ชนิด", "ประเภท", "จำนวน", "ช่วง (ม.)", "ลึก (ม.)", "คอร์ดบน / ล่าง / ตัวเอียง", "อัตราส่วน", "Δ/Δall", "R (กก.)", "ผล"].map((h) => <th key={h} className="py-0.5 pr-2">{h}</th>)}</tr></thead>
+        <tbody>{TR.types.map((y) => { const r = y.list[0].r; if (!r || r.error) return <tr key={y.tag}><td>{y.tag}</td><td colSpan={9}>{r?.error}</td></tr>;
+          return (<tr key={y.tag} className="border-b border-gray-100">
+            <td className="py-0.5 pr-2 font-medium">{y.tag}</td><td className="pr-2">{KIND[y.kind]}</td><td className="pr-2 tabular-nums">{y.list.length}</td>
+            <td className="pr-2 tabular-nums">{fmt(y.list[0].S, 2)}</td><td className="pr-2 tabular-nums">{fmt(r.shape.depth, 2)}</td>
+            <td className="pr-2">{["top", "bot", "web"].map((g) => r.groups[g] ? `${r.groups[g].count > 1 ? "2-" : ""}${SYM[r.groups[g].section.type] ?? ""}${r.groups[g].section.name}` : "-").join(" / ")}</td>
+            <td className="pr-2 tabular-nums">{fmt(r.util, 2)}</td><td className="pr-2 tabular-nums">{fmt(r.defl, 2)}</td><td className="pr-2 tabular-nums">{fmt(r.R[0], 0)} / {fmt(r.R[1], 0)}</td><td>{res("โครงถักหลังคา", r.ok)}</td>
+          </tr>); })}
+          <tr className="font-semibold"><td className="py-0.5" colSpan={2}>รวม</td><td className="tabular-nums">{TR.trusses.length}</td><td colSpan={7}>น้ำหนักเหล็กโครงถัก {fmt(TR.weight, 0)} กก.</td></tr>
+        </tbody>
+      </table>
+      {TR.types.map((y) => { const t = y.list[0], r = t.r; if (!r || r.error) return null;
+        return (<div key={y.tag} className="break-inside-avoid">
+          <Sub>{y.tag} — {KIND[y.kind]} {y.list.length} ตัว</Sub>
+          <Figure caption={`${y.tag}: ช่วง ${fmt(t.S, 2)} ม.${t.ov[0] + t.ov[1] > 0.01 ? ` ชายคา ${fmt(t.ov[0], 2)} / ${fmt(t.ov[1], 2)} ม.` : ""} ลึก ${fmt(r.shape.depth, 2)} ม. · รับน้ำหนัก ${fmt(t.trib, 2)} ม.${t.loads?.length ? ` + แรงจุด ${t.loads.length} จุด รวม ${fmt(t.loads.reduce((q, l) => q + l.P, 0), 0)} กก.` : ""} · เหล็ก ${fmt(r.weight, 1)} กก./ตัว`}>
+            <TrussElevation tr={r} height={90} />
+          </Figure>
+          <TrussTable tr={r} res={res} cat="โครงถักหลังคา" />
         </div>); })}
-  </>);
+    </Sec>
+  );
 }
 
 // bending members: the standard check sheet (ReportKit CheckSheet via CheckSheets RoofSheet) — section, M, fb ≤ Fb, deflection (มม.)
@@ -89,7 +130,7 @@ export function RoofReport({ roof, project , bare = false, nb = null, mark = () 
           ["รูปทรง / ความชัน", `${[roof.edges.some((e) => (e.type ?? "hip") === "hip") && "ปั้นหยา", roof.edges.some((e) => e.type === "gable") && "จั่ว", roof.edges.some((e) => e.type === "manila") && "มนิลา"].filter(Boolean).join(" + ")} · ${roof.slope}°${roof.parts?.length ? ` · หลายระดับ ${roof.parts.length + 1} ผืน` : ""}`],
           ["พื้นที่มุงจริง", `${fmt(g.roofArea, 2)} ม.²`],
           ["วัสดุมุง", `${roofing[0]} (${roofing[1]} กก./ม.²)`],
-          ["แป / จันทัน", `${pu.r.section.name} / ${ra.r.section.name}`],
+          dz.trussRoof ? ["แป / ระบบโครงหลังคา", `${pu.r.section.name} / โครงถัก ${dz.trussRoof.trusses.length} ตัว (${dz.trussRoof.types.length} แบบ)`] : ["แป / จันทัน", `${pu.r.section.name} / ${ra?.r.section.name ?? "-"}`],
           ["น้ำหนักโครงเหล็กรวม", `${fmt(dz.weight, 0)} กก. (${fmt(dz.weight / g.roofArea, 2)} กก./ม.²)`],
           ["ผลการตรวจสอบรวม", dz.ok ? "ผ่านทุกข้อ" : "มีรายการไม่ผ่าน", dz.ok],
         ];
@@ -148,6 +189,7 @@ export function RoofReport({ roof, project , bare = false, nb = null, mark = () 
         </Sec>
         )}
 
+        {dz.trussRoof ? <TrussRoofSection TR={dz.trussRoof} res={res} n={sn(4)} chapter={!bare} /> : (<>
         <Sec n={sn(4)} chapter={!bare} th="จันทัน" en="Rafter"
           intro="จันทันคิดเป็นคานช่วงเดี่ยวมีปลายยื่น รับน้ำหนักจากแปเป็นน้ำหนักแผ่ ใช้ช่วงระหว่างจุดรองรับที่ยาวที่สุดร่วมกับระยะยื่นชายคาที่ยาวที่สุด">
           <Item th="ช่วงจันทัน / ระยะยื่น (ตามแนวเอียง)" f="L / a" v={`${fmt(ra.r.L)} / ${fmt(ra.r.a)}`} u="ม." />
@@ -182,6 +224,7 @@ export function RoofReport({ roof, project , bare = false, nb = null, mark = () 
             </div>
           ))}
         </Sec>
+        </>)}
 
         {(() => {
           const { plates, sizes } = platesOf(dz), wall = plates.find((m) => !m.inner), inner = plates.filter((m) => m.inner);
@@ -253,7 +296,7 @@ export function RoofReport({ roof, project , bare = false, nb = null, mark = () 
               <tr className="font-semibold"><td className="py-1" colSpan={4}>รวม</td><td className="tabular-nums">{fmt(dz.weight, 1)}</td><td /></tr>
             </tbody>
           </table>
-          <Note>น้ำหนักจากชิ้นส่วนเดี่ยว/คู่ตามที่ระบุ · จำนวนจันทัน {fr.rafters.length} ตัว · ดั้ง {fr.posts.filter((p) => p.kind === "ดั้ง").length} ต้น · ตุ๊กตา {fr.posts.filter((p) => p.kind === "ตุ๊กตา").length} ต้น</Note>
+          <Note>น้ำหนักจากชิ้นส่วนเดี่ยว/คู่ตามที่ระบุ · {dz.trussRoof ? `โครงถัก ${dz.trussRoof.trusses.length} ตัว` : `จำนวนจันทัน ${fr.rafters.length} ตัว`} · ดั้ง {fr.posts.filter((p) => p.kind === "ดั้ง").length} ต้น · ตุ๊กตา {fr.posts.filter((p) => p.kind === "ตุ๊กตา").length} ต้น</Note>
         </Sec>
       </Doc>
     </Wrap>

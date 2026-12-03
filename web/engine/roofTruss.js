@@ -180,13 +180,17 @@ export function trussDetailModel(tr, o = {}) {
   for (const m of tr.members) { const a = geo.nodes[m.i], b = geo.nodes[m.j]; P.push({ t: "line", x1: X(a.x), y1: Y(a.y), x2: X(b.x), y2: Y(b.y), layer: m.g === "web" ? "C-BAR" : "C-CONC" }); }
   for (const n of geo.sup) { const p = geo.nodes[n]; P.push({ t: "tri", x: X(p.x), y: Y(p.y) - 0.18, s: 0.16, layer: "C-CONC" }); }
   const L = shape.L, D = shape.depth, txt = (x, y, s, h = th, ha = 1) => P.push({ t: "text", x, y, h, s, layer: "C-TEXT", ha, va: 0, rot: 0 });
-  P.push(dimH(X(0), X(L), Y(-D), Y(-D) - 0.45, `${L.toFixed(2)}`, th));
-  for (let i = 0; i < shape.n; i++) P.push(dimH(X(i * shape.p), X((i + 1) * shape.p), Y(0), Y(0) + 0.3, `${shape.p.toFixed(2)}`, th * 0.8));
-  P.push(dimV(Y(-D), Y(0), X(0), X(0) - 0.35, `${D.toFixed(2)}`, th));
-  txt(X(L / 2), Y(0) + 0.5, `คอร์ดบน ${name("top")}`);
-  txt(X(L / 2), Y(-D) - 0.25, `คอร์ดล่าง ${name("bot")}`);
-  txt(X(L) + 0.25, Y(-D / 2), `ตัวเอียง ${name("web")}`, th, 0);
-  txt(X(L / 2), Y(-D) - 0.9, `${o.title ?? "โครงถัก"} — ยาว ${L.toFixed(2)} ม. ลึก ${D.toFixed(2)} ม. ${shape.n} ช่อง · มาตราส่วน 1:${Math.round(25 / k)}`, th * 1.3);
-  txt(X(L / 2), Y(-D) - 1.1, "ต่อเชื่อมรอบรอยต่อ — ผู้ออกแบบต้องออกแบบรอยเชื่อม / แผ่นต่อให้รับแรงในรายการคำนวณ", th * 0.85);
+  // generic bounds (wall-plate trusses hang below y = 0, roof trusses stand on their bottom chord at y = 0)
+  const ys = geo.nodes.map((n) => n.y), yLo = Math.min(...ys), yHi = Math.max(...ys), xs = geo.nodes.map((n) => n.x), xLo = Math.min(...xs), xHi = Math.max(...xs);
+  const ySup = geo.nodes[geo.sup[0]].y, bots = tr.members.filter((m) => m.g === "bot").flatMap((m) => [geo.nodes[m.i].x, geo.nodes[m.j].x]);
+  const bx = [...new Set(bots.map((x) => x.toFixed(4)))].map(Number).sort((p, q) => p - q), yb = Math.min(...tr.members.filter((m) => m.g === "bot").map((m) => geo.nodes[m.i].y));
+  P.push(dimH(X(geo.nodes[geo.sup[0]].x), X(geo.nodes[geo.sup[1]].x), Y(Math.min(yLo, ySup)), Y(Math.min(yLo, ySup)) - 0.45, `${L.toFixed(2)}`, th));
+  for (let i = 0; i + 1 < bx.length; i++) P.push(dimH(X(bx[i]), X(bx[i + 1]), Y(yHi), Y(yHi) + 0.3, `${(bx[i + 1] - bx[i]).toFixed(2)}`, th * 0.8));
+  P.push(dimV(Y(yLo), Y(yHi), X(xLo), X(xLo) - 0.35, `${D.toFixed(2)}`, th));
+  txt(X((xLo + xHi) / 2), Y(yHi) + 0.5, `คอร์ดบน ${name("top")}`);
+  txt(X((xLo + xHi) / 2), Y(yb) - 0.25, `คอร์ดล่าง ${name("bot")}`);
+  txt(X(xHi) + 0.25, Y((yLo + yHi) / 2), `ตัวเอียง ${name("web")}`, th, 0);
+  txt(X((xLo + xHi) / 2), Y(yLo) - 0.9, `${o.title ?? "โครงถัก"} — ยาว ${L.toFixed(2)} ม. ลึก ${D.toFixed(2)} ม. ${shape.n} ช่อง · มาตราส่วน 1:${Math.round(25 / k)}`, th * 1.3);
+  txt(X((xLo + xHi) / 2), Y(yLo) - 1.1, "ต่อเชื่อมรอบรอยต่อ — ผู้ออกแบบต้องออกแบบรอยเชื่อม / แผ่นต่อให้รับแรงในรายการคำนวณ", th * 0.85);
   return { items: P, box: bbox(P, 0.1) };
 }

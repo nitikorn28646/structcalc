@@ -154,14 +154,17 @@ export function TrussPick({ m, d, setD, className = "" }) {
 // elevation of one truss: chords, webs coloured by utilisation, joint loads
 export function TrussElevation({ tr, height = 120, className = "" }) {
   if (!tr || tr.error) return null;
-  const { geo, shape } = tr, pad = 0.15 * shape.depth + 0.1, W = shape.L + 2 * pad, H = shape.depth + 2 * pad, k = 1 / W;
+  // bounds from the nodes (wall-plate trusses hang below the plate, roof trusses stand above their bottom chord, eave tips past the supports)
+  const { geo, shape } = tr, xs = geo.nodes.map((n) => n.x), ys = geo.nodes.map((n) => -n.y), pad = 0.15 * shape.depth + 0.1;
+  const X0 = Math.min(...xs) - pad, Y0 = Math.min(...ys) - pad, W = Math.max(...xs) - X0 + pad, H = Math.max(...ys) - Y0 + pad + shape.depth * 0.2, Y0b = Y0 - (tr.loads?.some((l) => l.P > 0) ? shape.depth * 0.35 : 0), k = 1 / W;
   const col = (u) => (u > 1 ? "#f04438" : u > 0.8 ? "#f79009" : "#12b76a");
   return (
-    <svg viewBox={`${-pad} ${-pad} ${W} ${H}`} className={className} style={{ width: "100%", height }} preserveAspectRatio="xMidYMid meet">
+    <svg viewBox={`${X0} ${Y0b} ${W} ${H + Y0 - Y0b}`} className={className} style={{ width: "100%", height }} preserveAspectRatio="xMidYMid meet">
       {tr.members.map((m, i) => { const a = geo.nodes[m.i], b = geo.nodes[m.j], u = Math.max(m.chk.util, m.chk.slender);
         return <line key={i} x1={a.x} y1={-a.y} x2={b.x} y2={-b.y} stroke={col(u)} strokeWidth={(m.g === "web" ? 2 : 3.5) * k * W / 300} strokeLinecap="round"><title>{`${TRUSS_GROUPS[m.g]} N ${fmt(m.N, 0)} กก.${m.chk.M ? ` · M ${fmt(m.chk.M, 1)} กก.-ม.` : ""} · ${fmt(u * 100, 0)}%`}</title></line>; })}
       {[geo.sup[0], geo.sup[1]].map((n, i) => { const p = geo.nodes[n], s = shape.depth * 0.18; return <path key={i} d={`M${p.x} ${-p.y}l${-s} ${s * 1.2}h${2 * s}z`} fill="#667085" />; })}
-      {tr.loads.filter((l) => l.P > 0).map((l, i) => <path key={i} d={`M${l.a} 0v${-shape.depth * 0.35}M${l.a} 0l${-shape.depth * 0.06} ${-shape.depth * 0.1}M${l.a} 0l${shape.depth * 0.06} ${-shape.depth * 0.1}`} stroke="#2e90fa" strokeWidth={W / 250} fill="none" />)}
+      {tr.loads.filter((l) => l.P > 0).map((l, i) => { const q = geo.topList?.reduce((a, b) => (Math.abs(b.x - l.a) < Math.abs(a.x - l.a) ? b : a)), y = q ? -geo.nodes[q.n].y : 0, h = shape.depth;
+        return <path key={i} d={`M${l.a} ${y}v${-h * 0.35}M${l.a} ${y}l${-h * 0.06} ${-h * 0.1}M${l.a} ${y}l${h * 0.06} ${-h * 0.1}`} stroke="#2e90fa" strokeWidth={W / 250} fill="none" />; })}
     </svg>
   );
 }

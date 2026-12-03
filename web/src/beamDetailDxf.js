@@ -298,6 +298,15 @@ export function trussSheetsDxf(plates, project = {}, title = "แบบขยา
   const d = new Dxf(), n = modelSheets(d, secs, project, title, 0);
   return { dxf: d.toString(), sheets: n, types: secs.length };
 }
+// trussed roof (ระบบโครงถัก): one elevation per truss type (T1, G1, H1, J1 …) with its count
+export function roofTrussSheetsDxf(TRs, project = {}, title = "แบบขยายโครงถักหลังคา") {
+  const KIND = { common: "โครงถักหลัก", girder: "โครงถักรับ", gable: "โครงถักหน้าจั่ว", jack: "โครงถักขาเดียว", hip: "โครงถักตะเข้" };
+  const secs = TRs.flatMap((TR) => TR.types).filter((y) => y.list[0].r?.geo).map((y) => { const t = y.list[0].r;
+    return { model: trussDetailModel(t, { k: 0.5, title: `${y.tag} ${KIND[y.kind]} × ${y.list.length}` }) }; });
+  if (!secs.length) return { error: "ยังไม่มีโครงถัก" };
+  const d = new Dxf(), n = modelSheets(d, secs, project, title, 0);
+  return { dxf: d.toString(), sheets: n, types: secs.length };
+}
 // models packed in rows on A3 1:25 sheets placed from x = X0 (stairs, footing details); returns the number of sheets
 export function modelSheets(d, secs, project, title, X0 = 0, first = 1, total = 0) {
   const AW = TX - BX0 - 0.3, AH = BY1 - BY0 - 0.3, sheets = [];
