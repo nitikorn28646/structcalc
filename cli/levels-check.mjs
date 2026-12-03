@@ -97,5 +97,13 @@ ok("same model without the type change: no depth joint on y = 0", !analyzeFrame(
   const m2 = porch(); m2.floors[1].walls = [wl(false)]; const rT = analyzeFrame(m2);
   const qL = rW.floors[1].walls[0].q, qF = rF.floors[1].walls[0].q, qT = rT.floors[1].walls[0].q;
   ok("auto-height wall on the beam lowered 0.10: q = q(flat) × 3.10/3.00; typed height unchanged", Math.abs(qL - qF * 3.1 / 3) < 1e-6 && Math.abs(qT - qF) < 1e-6, `${qF.toFixed(1)} → ${qL.toFixed(1)} / typed ${qT.toFixed(1)}`); }
+{ // joint ties (user option ก 2026-12-03): column ties ≤ 3db over the hook → ldh × 0.8 (ACI 318-11 12.5.3b), minimums kept
+  const { hookFit } = await import("../web/engine/floor.js");
+  const t = { b: 0.2, h: 0.5, top: "3-DB 12", st: "RB 6" }, mat = { fcPrime: 240, fy: 4000, cover: 3 }, j = { along: 0.25, perp: 0.25 };
+  const a = hookFit(t, mat, j), b = hookFit(t, { ...mat, jointTies: true }, j), raw = 0.075 * 4000 * 1.2 / Math.sqrt(240);
+  ok("jointTies: ldh = max(0.075·fy·db/√f′c × 0.8, 8db, 15); s ≤ 3db reported; off = unchanged",
+    Math.abs(a.ldh - Math.max(raw, 9.6, 15)) < 0.06 && Math.abs(b.ldh - Math.max(raw * 0.8, 9.6, 15)) < 0.06 && b.ties && b.sTie === 3.6 && !a.ties, `${a.ldh} → ${b.ldh} (avail ${a.avail})`);
+  const t16 = { ...t, top: "3-DB 16" }, c = hookFit(t16, mat, j), d = hookFit(t16, { ...mat, jointTies: true }, j);
+  ok("jointTies: DB16 in a 25 cm column: 31.0 → 24.8 cm (avail 20) both still need the h − Δ check; DB12 fits", !c.ok && !d.ok && Math.abs(d.ldh / c.ldh - 0.8) < 0.01, `${c.ldh} → ${d.ldh}`); }
 console.log(bad ? `levels-check: ${bad} FAIL` : "levels-check: all ok");
 process.exit(bad ? 1 : 0);

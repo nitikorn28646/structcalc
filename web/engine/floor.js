@@ -432,8 +432,10 @@ export function hookFit(t, mat, j) { mat = designMat(mat);
   const bars = [parseBars(t.top), parseBars(t.topX)].filter(Boolean), db = Math.max(0, ...bars.map((b) => BARS[b.bar]?.d ?? 0)); // cm
   if (!(j.along > 0) || !db) return { ok: false, avail: 0, ldh: null, db };
   const fc = mat.fcBeam ?? mat.fcPrime, fy = mat.fy ?? 4000, side = ((j.perp ?? j.along) - t.b) / 2 + (mat.cover ?? 3) / 100 >= 0.065;
-  const ldh = Math.max((0.075 * fy * db) / Math.sqrt(fc) * (side ? 0.7 : 1), 8 * db, 15), avail = j.along * 100 - 5;
-  return { ok: ldh <= avail + 1e-9, ldh: +ldh.toFixed(1), avail: +avail.toFixed(1), db, side };
+  // mat.jointTies (user option ก, 2026-12-03): column ties at ≤ 3db over the hook tail + bend, first tie within 2db of the bend
+  // (ACI 318-11 12.5.3(b), 90° hook enclosed by ties parallel to the bar) → × 0.8; the 8db / 15 cm minimums still apply
+  const ties = !!mat.jointTies, ldh = Math.max((0.075 * fy * db) / Math.sqrt(fc) * (side ? 0.7 : 1) * (ties ? 0.8 : 1), 8 * db, 15), avail = j.along * 100 - 5;
+  return { ok: ldh <= avail + 1e-9, ldh: +ldh.toFixed(1), avail: +avail.toFixed(1), db, side, ties, sTie: ties ? +(3 * db).toFixed(1) : null };
 }
 // a type with the depth lost at a level step (m): the inscribed rectangle b × (h − cut) used for every check of that span
 export const cutType = (t, cut) => (cut > 0 && t ? { ...t, h: Math.max(0.1, +(t.h - cut).toFixed(4)), hCut: cut } : t);

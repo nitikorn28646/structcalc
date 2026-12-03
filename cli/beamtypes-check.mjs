@@ -2,7 +2,7 @@ import { analyzeFrame } from "../web/engine/frame.js";
 // Automatic beam types (engine/beamTypes.js): every span passes, names B1… cheapest first, within the limits, more types ≤ cost.
 // Usage: node cli/beamtypes-check.mjs → summary lines, exit 1 when a check fails.
 import { readFileSync } from "node:fs";
-import { generateBeamTypes, BEAM_GEN, BEAM_COST, BEAM_STEEL } from "../web/engine/beamTypes.js";
+import { generateBeamTypes, BEAM_GEN, BEAM_COST, BEAM_STEEL, widthGen } from "../web/engine/beamTypes.js";
 import { parseBars, barLayers } from "../web/engine/floor.js";
 const pj = JSON.parse(readFileSync(new URL("../web/public/projects/yasothon.json", import.meta.url), "utf8"));
 let bad = 0;
@@ -35,4 +35,14 @@ check("stirrups RB6 / RB9, @0.10–0.20", [...g3.beamTypes, ...c3.beamTypes].eve
 const used = (t, m, x) => barLayers(t.b, pj.frame.mat, t.st, parseBars(m), parseBars(x)).filter((l) => l.main || l.special).length;
 check("≤ 2 bar layers", [...g3.beamTypes, ...c3.beamTypes].every((t) => used(t, t.top, t.topX) <= 2 && used(t, t.bot, t.botX) <= 2));
 check("every drawn beam back to auto", g3.floors.every((f) => f.beams.every((b) => b.type === null)));
+// allowed widths (user 2026-12-03, "แทบไม่อยากได้คานกว้าง 25"): default 20 cm only, the other widths a fallback
+{ const w0 = widthGen(BEAM_STEEL, {}), w1 = widthGen(BEAM_STEEL, { beamWidths: [0.25] }), wh = widthGen(BEAM_GEN, {});
+  check("widthGen: default widths [0.20], 25/30 fallback; prefer kept only for allowed widths; habit list filtered",
+    JSON.stringify(w0.widths) === "[0.2]" && JSON.stringify(w0.wideWidths) === "[0.25,0.3]" && w0.prefer.length === 1 && JSON.stringify(w1.widths) === "[0.25]" && !w1.prefer.length
+    && wh.sections.every((x) => x[0] === 0.2) && wh.wideSections.every((x) => x[0] !== 0.2));
+  check("default: every type of steel / cost mode is 20 cm wide (Yasothon needs no fallback)", [...g3.beamTypes, ...c3.beamTypes].every((t) => Math.abs(t.b - 0.2) < 1e-9));
+  const gl = generateBeamTypes(pj.frame, 2, { ...BEAM_STEEL, depths: [0.3, 0.4] }), sps = analyzeFrame({ ...pj.frame, beamTypes: gl.beamTypes, floors: gl.floors }).floors.flatMap((a) => a.spans);
+  const wideUsed = sps.filter((sp) => sp.type.b > 0.2 + 1e-9);
+  check("depth limited to 0.40: spans 20 × 40 cannot carry fall back to wider / big sections, the rest stay 20 wide; message list names them",
+    wideUsed.length > 0 && sps.filter((sp) => sp.type.b <= 0.2 + 1e-9).length > 0 && gl.wideTypes.length > 0, `${wideUsed.length} spans · ${gl.wideTypes.join(", ")}`); }
 process.exit(bad ? 1 : 0);

@@ -41,7 +41,7 @@ function stepRows(t, g, c, mat, b, fcp) {
   const fy = mat.fy ?? 4000, info = js.map((j, k) => [`รอยต่อต่างระดับ ${js.length > 1 ? k + 1 : ""}`.trim(), `Δ ${num(j.dz * 100, 0)} ซม. · เสายาวตามแนวคาน ${j.along ? num(j.along * 100, 0) : "-"} ซม. · ${hk[k]?.ok ? "ขอยึดในเสาได้ → ความลึกเต็ม" : "ขอยึดไม่พอ → ตรวจหัวเสาที่ h − Δ"}`]);
   const eqs = [], checks = [];
   js.forEach((j, k) => { const h = hk[k]; if (!h?.db) return;
-    eqs.push([`ขอยึด 90° เหล็กบนในเสา${js.length > 1 ? ` (${k + 1})` : ""}`, `ldh = 0.075·fy·d_b/√f′c${h.side ? " × 0.7" : ""} ≥ 8d_b ≥ 15`, `0.075 × ${n0(fy)} × ${num(h.db, 1)} / √${n0(fcp)}${h.side ? " × 0.7" : ""}`, num(h.ldh, 1), "ซม."]);
+    eqs.push([`ขอยึด 90° เหล็กบนในเสา${js.length > 1 ? ` (${k + 1})` : ""}`, `ldh = 0.075·fy·d_b/√f′c${h.side ? " × 0.7" : ""}${h.ties ? " × 0.8" : ""} ≥ 8d_b ≥ 15`, `0.075 × ${n0(fy)} × ${num(h.db, 1)} / √${n0(fcp)}${h.side ? " × 0.7" : ""}${h.ties ? ` × 0.8 (ปลอกเสา @ ≤ 3d_b = ${num(h.sTie, 1)} ซม. ช่วงขอ, 12.5.3b)` : ""}`, num(h.ldh, 1), "ซม."]);
     checks.push([`ldh ≤ ความลึกเสาตามแนวคาน − 5 ซม. (ACI 318-11 12.5)`, h.ldh, h.avail, "ซม.", h.ok, null]); });
   const st = c.step;
   if (st) { eqs.push(["ความลึกที่หัวเสา (รอยต่อต่างระดับ)", "h′ = h − Δ (เหล็กบนผ่านรอยต่อที่ระดับคานตัวต่ำ)", `${num(t.h * 100, 0)} − ${num(st.cut * 100, 0)}`, num(t.h * 100 - st.cut * 100, 0), "ซม."]);

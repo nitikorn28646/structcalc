@@ -1035,3 +1035,10 @@ skipped (a standard below minimum steel could pass); now an explicit check list.
 F5 + F4 + F1, 27 piles, 16/16.
 PILE TYPE NAMES (2026-12-03, user "ทำไมมันไม่เรียงชื่อใหม่"): applyPileTypes names generated pile types F1, F2 … lightest first (user renamed F3/F2/F1 by hand; later: listed lightest first too,
 names of kept hand-made types skipped); a standard type keeps its identity in stdName → tag "= มาตรฐาน F4" in the type table. piletypes-check 39/39.
+BEAM WIDTHS + JOINT TIES (2026-12-03, user "แทบไม่อยากได้คานกว้าง 25" · option ก): frame.beamWidths (default [0.20]; ticks 20 / 25 / 30 in the step-7
+"จัด type คานอัตโนมัติ" card) — beamTypes.js widthGen(g, frame): the generator uses only the allowed widths; the other widths of 20/25/30 are a
+FALLBACK (wideGen) for spans no allowed width carries up to h 0.80, then the big sections; the message names the wider types (⚠). mat.jointTies
+(step 0 "ปลอกเสาถี่ ≤ 3db ที่ขอยึด…"): floor.js hookFit ldh × 0.8 (ACI 318-11 12.5.3(b): column ties ≤ 3db over the 90° hook tail + bend, first
+within 2db of the bend; 8db / 15 cm kept) → step joints (and depth-joint bottom hooks) fit columns more often; check sheet shows × 0.8, joint detail
+draws the close ties + label, LEVEL_REFS / DXF table note. Clause UNVERIFIED vs ว.ส.ท. User's _u5 (law, wsd, k 5): cover 3 → 65/65 up to 20×80;
+cover 3 + ties → 65/65, all 20×40 / 20×50. Yasothon types all 20 wide by default (regress identical — project types). beamtypes 17, levels 29.

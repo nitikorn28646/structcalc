@@ -54,6 +54,8 @@ export function DesignCriteria({ frame, set, setMat }) {
             sub="คานซอย / พื้นมาต่อ ลดได้ถึงแรงบิดที่ทำให้แตกร้าว · แรงบิดจากพื้นยื่นคิดเต็ม" />
           <CheckRow checked={!!m.stirrupExempt} onChange={(v) => setMat("stirrupExempt", v)} label="ยกเว้นเหล็กปลอกขั้นต่ำ (ACI 318)"
             sub="คานตื้น h ≤ 25 ซม. หรือ V ≤ Vc/2 ที่ไม่มีแรงบิด — ไม่ตรวจระยะปลอก ≤ d/2 (ยังใส่ปลอกตาม type)" />
+          <CheckRow checked={!!m.jointTies} onChange={(v) => setMat("jointTies", v)} label="ปลอกเสาถี่ ≤ 3db ที่ขอยึดเหล็กคานในหัวเสา (ACI 318-11 12.5.3b)"
+            sub="รอยต่อคานต่างระดับ / คานลึกต่างกัน: ldh × 0.8 — ต้องใส่ปลอกเสา @ ≤ 3db ตลอดส่วนงอ + ปลายขอ ปลอกแรกห่างขอบงอ ≤ 2db (แสดงในแบบขยาย)" />
         </List>
       </Panel>
       <Panel title="ดินและฐานราก" icon={Building2}>

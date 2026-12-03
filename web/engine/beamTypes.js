@@ -120,7 +120,19 @@ const costSections = (g) => g.widths.flatMap((b) => g.depths.map((h) => [b, h]))
 // deflection answered with bars too; the first section that passes is kept (its cheapest bars), never a bigger one for less steel
 export const BEAM_STEEL = { ...BEAM_COST, mode: "steel", bars: ["DB 12", "DB 16", "DB 20"], maxBot: null, maxTop: null }; // bar counts limited by the 2 layers only
 const optMode = (g) => g.mode === "cost" || g.mode === "steel";
-export const bigGen = (g) => (optMode(g) ? { ...g, widths: [...g.widths, ...(g.bigWidths ?? [])], depths: [...g.depths, ...(g.bigDepths ?? [])] } : { ...g, sections: [...g.sections, ...(g.bigSections ?? [])] });
+// allowed beam widths (user 2026-12-03: "ผมแทบจะไม่อยากได้คานกว้าง 25"): frame.beamWidths (default [0.20]); the other widths of the
+// list are a FALLBACK only — tried for spans no allowed width carries up to the normal depth limit (then the big sections), flagged wide
+export const ALL_WIDTHS = [0.2, 0.25, 0.3];
+export const allowedWidths = (frame) => { const w = (frame?.beamWidths ?? []).filter((x) => x > 0); return w.length ? [...new Set(w)].sort((a, b) => a - b) : [0.2]; };
+export function widthGen(g, frame) {
+  const allow = allowedWidths(frame), inA = (b) => allow.some((x) => Math.abs(x - b) < 1e-9);
+  if (optMode(g)) { const ws = [...new Set([...g.widths, ...ALL_WIDTHS])].sort((a, b) => a - b);
+    return { ...g, widths: ws.filter(inA), wideWidths: ws.filter((b) => !inA(b)), prefer: (g.prefer ?? []).filter((p) => inA(p[0])) }; }
+  return { ...g, sections: g.sections.filter((x) => inA(x[0])), wideSections: g.sections.filter((x) => !inA(x[0])) };
+}
+export const wideGen = (g) => (optMode(g) ? { ...g, widths: [...g.widths, ...(g.wideWidths ?? [])].sort((a, b) => a - b), wideWidths: [] } : { ...g, sections: [...g.sections, ...(g.wideSections ?? [])], wideSections: [] });
+const hasWide = (g) => (optMode(g) ? g.wideWidths?.length : g.wideSections?.length) > 0;
+export const bigGen = (g) => (optMode(g) ? { ...g, widths: [...g.widths, ...(g.wideWidths ?? []), ...(g.bigWidths ?? [])], depths: [...g.depths, ...(g.bigDepths ?? [])] } : { ...g, sections: [...g.sections, ...(g.wideSections ?? []), ...(g.bigSections ?? [])] });
 // the first section × bar size in the designer's order that passes every span in sps (BEAM_GEN.sections, then bars DB12 → DB16)
 export function designGroup(sps, mat, g = BEAM_GEN) {
   if (g.mode === "steel") {
@@ -167,10 +179,13 @@ export function autoBeamTypes(res, mat, k, g = BEAM_GEN, env = null) {
   // b up to 0.40, h up to 1.00 m), one type for all of them if one passes, else one each — flagged big ("คานใหญ่พิเศษ")
   const gBig = bigGen(g); // same rules, larger sections only
   const over = own.filter((o) => !o.d), bigTypes = [], bigIds = [];
-  if (over.length) {
-    const all = designGroup(over.map((o) => o.sp), mat, gBig);
-    const ds = all ? [{ d: all, ids: over.map((o) => o.sp.id) }] : over.map((o) => ({ d: designGroup([o.sp], mat, gBig), ids: [o.sp.id] }));
-    for (const x of ds) if (x.d) { bigTypes.push({ ...x.d.t, cost: x.d.cost, big: true }); bigIds.push(...x.ids); }
+  const wideIds = [];
+  // allowed widths first; a span none of them carries up to the normal depths tries the other widths (fallback, flagged wide), then the big sections
+  for (const [gx, flag] of [...(hasWide(g) ? [[wideGen(g), "wide"]] : []), [gBig, "big"]]) {
+    const left = over.filter((o) => !bigIds.includes(o.sp.id)); if (!left.length) break;
+    const all = designGroup(left.map((o) => o.sp), mat, gx);
+    const ds = all ? [{ d: all, ids: left.map((o) => o.sp.id) }] : left.map((o) => ({ d: designGroup([o.sp], mat, gx), ids: [o.sp.id] }));
+    for (const x of ds) if (x.d) { bigTypes.push({ ...x.d.t, cost: x.d.cost, [flag]: true }); bigIds.push(...x.ids); if (flag === "wide") wideIds.push(...x.ids); }
   }
   const unmatched = over.map((o) => o.sp.id).filter((id) => !bigIds.includes(id));
   const list = own.filter((o) => o.d).sort((a, b) => a.d.cost - b.d.cost);
@@ -199,7 +214,7 @@ export function autoBeamTypes(res, mat, k, g = BEAM_GEN, env = null) {
   types.push(...bigTypes);
   // identical types merged, cheapest first, named B1, B2, …
   const uniq = [...new Map(types.map((t) => [`${t.b}|${t.h}|${t.top}|${t.bot}|${t.topX}|${t.botX}|${t.st}|${t.stSets}|${t.sSup}|${t.sMid}`, t])).values()].sort((a, b) => a.cost - b.cost);
-  return { types: uniq.map((t, i) => ({ name: `B${i + 1}`, b: t.b, h: t.h, top: t.top, bot: t.bot, topX: t.topX, botX: t.botX, st: t.st, ...(t.stSets > 1 ? { stSets: t.stSets } : {}), sSup: t.sSup, sMid: t.sMid, auto: true, ...(t.big ? { big: true } : {}) })), unmatched, big: bigIds };
+  return { types: uniq.map((t, i) => ({ name: `B${i + 1}`, b: t.b, h: t.h, top: t.top, bot: t.bot, topX: t.topX, botX: t.botX, st: t.st, ...(t.stSets > 1 ? { stSets: t.stSets } : {}), sSup: t.sSup, sMid: t.sMid, auto: true, ...(t.big ? { big: true } : {}), ...(t.wide ? { wide: true } : {}) })), unmatched, big: bigIds.filter((id) => !wideIds.includes(id)), wide: wideIds };
 }
 
 // One press of the button: k types for the whole project. The design forces depend on the types (self weight, stiffness of the
@@ -207,7 +222,7 @@ export function autoBeamTypes(res, mat, k, g = BEAM_GEN, env = null) {
 // lowest cost, is kept. All drawn beams go back to "auto" (the analysis then takes the cheapest passing type per beam).
 import { analyzeFrame } from "./frame.js";
 export function generateBeamTypes(frame, k, g0 = null) {
-  const g = g0 ?? (frame.beamAutoMode === "habit" ? BEAM_GEN : frame.beamAutoMode === "cost" ? BEAM_COST : BEAM_STEEL); // default: minimum cost (user 2026-11-05)
+  const g = widthGen(g0 ?? (frame.beamAutoMode === "habit" ? BEAM_GEN : frame.beamAutoMode === "cost" ? BEAM_COST : BEAM_STEEL), frame); // default: steel first; widths = frame.beamWidths
   let f = { ...frame, floors: frame.floors.map((fl) => ({ ...fl, beams: (fl.beams ?? []).map((b) => ({ ...b, type: null })) })) };
   let r = analyzeFrame(f), best = null;
   const env = new Map();
@@ -217,7 +232,7 @@ export function generateBeamTypes(frame, k, g0 = null) {
     if (!out.types.length) break;
     f = { ...f, beamTypes: out.types }; r = analyzeFrame(f);
     const s = score(r);
-    if (!best || s.ok > best.s.ok || (s.ok === best.s.ok && s.cost < best.s.cost)) best = { types: out.types, s, unmatched: out.unmatched, big: out.big };
+    if (!best || s.ok > best.s.ok || (s.ok === best.s.ok && s.cost < best.s.cost)) best = { types: out.types, s, unmatched: out.unmatched, big: out.big, wide: out.wide };
     if (s.ok === s.n) break;
   }
   // repair: the spans still failing get their own type grown in place (stirrups closer / RB6 → RB9 → 2 sets, more bars) — the
@@ -307,7 +322,8 @@ export function generateBeamTypes(frame, k, g0 = null) {
     pr = cand;
   }
   { const rr = pr.res ?? analyzeFrame({ ...f, beamTypes: pr.beamTypes, floors: pr.floors }); const s = score(rr); Object.assign(best.s, s); }
-  return { beamTypes: pr.beamTypes, floors: pr.floors, ...best.s, unmatched: best.unmatched, big: best.big ?? [], asked: k };
+  return { beamTypes: pr.beamTypes, floors: pr.floors, ...best.s, unmatched: best.unmatched, big: best.big ?? [], asked: k,
+    allowed: allowedWidths(frame), wideTypes: pr.beamTypes.filter((t) => !allowedWidths(frame).some((x) => Math.abs(x - t.b) < 1e-9)).map((t) => `${t.name} ${Math.round(t.b * 100)}×${Math.round(t.h * 100)}`) };
 }
 
 // drop beam types that no span uses (user 2026-11-05: the applied set showed types with 0 spans). Removing a type can change which

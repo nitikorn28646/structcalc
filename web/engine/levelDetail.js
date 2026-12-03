@@ -78,7 +78,10 @@ export function jointDetailModel(r, mat = {}, o = {}) {
   // stirrups / column ties
   for (let x = -0.05; x > -Lb + 0.05; x -= 0.15) line(x, botH + cv - 0.01, x, -cv + 0.01, "C-STIRRUP");
   for (let x = c + 0.05; x < c + Lb - 0.05; x += 0.15) line(x, botL + cv - 0.01, x, -dz - cv + 0.01, "C-STIRRUP");
-  for (let y = Math.min(botH, botL) - 0.1; y < yHi - 0.05; y += 0.15) line(0.025, y, c - 0.025, y, "C-STIRRUP", true);
+  { // column ties; with mat.jointTies (ACI 318-11 12.5.3b) @ ≤ 3db over the hook tail + bend, the first within 2db of the bend
+    const tz = r.hook?.ties ? Math.max(12 * dbH, 0.1) + 2 * dbH : 0, s3 = Math.max(3 * dbH, 0.03), z0 = -cv - dbH, z1 = z0 - tz; // zone z1…z0
+    for (let y = Math.min(botH, botL) - 0.1; y < yHi - 0.05; y += 0.15) if (!tz || y > z0 + 0.03 || y < z1 - 0.03) line(0.025, y, c - 0.025, y, "C-STIRRUP", true);
+    if (tz) for (let y = z0; y >= z1 - 1e-9; y -= s3) line(0.025, y, c - 0.025, y, "C-STIRRUP", true); }
   for (const x of [0.04, c - 0.04]) line(x, yLo + 0.02, x, yHi - 0.02, "C-STIRRUP");
   // bars
   const ldh = Math.max((r.hook?.ldh ?? 15) / 100, 0.15), xh = Math.min(ldh, c - 0.05), tail = Math.max(12 * dbH, 0.1);
@@ -99,7 +102,7 @@ export function jointDetailModel(r, mat = {}, o = {}) {
   line(c + 0.05, 0, c + Lb + 0.36, 0, "C-DIM", true);
   // labels
   const nH = (b) => (b ? `${b.n}-${b.bar} มม.` : "เหล็กบน");
-  leader(-0.85, -cv, yHi + 0.12, `เหล็กบน ${r.hi?.name ?? ""} ${nH(parseBars(r.hi?.top))}`, 0, "งอขอ 90° ฝังในเสา ≥ ldh (ACI 318-11 12.5)");
+  leader(-0.85, -cv, yHi + 0.12, `เหล็กบน ${r.hi?.name ?? ""} ${nH(parseBars(r.hi?.top))}`, 0, `งอขอ 90° ฝังในเสา ≥ ldh (ACI 318-11 12.5)${r.hook?.ties ? ` · ปลอกเสา @ ≤ 3db = ${cm(3 * dbH)} ซม. ช่วงขอ (12.5.3b)` : ""}`);
   leader(c + 0.85, yl, yHi + 0.12, r.addBar ? `เหล็กบน ${r.lo?.name ?? ""} ${nH(parseBars(r.lo?.top))} + ${r.addBar} มม. ผ่านรอยต่อ` : `เหล็กบน ${r.lo?.name ?? ""} ${nH(parseBars(r.lo?.top))}`, 0,
     r.addBar ? `ตัวเสริม: ในคานตัวสูง ≥ 1.3ld ${cm(r.lapAdd ?? 0.4)} · ในคานตัวต่ำ ≥ ld ${cm(Math.max(r.ldAdd ?? 0.3, 0.3))} ซม. · As ${(r.AsThrough ?? 0).toFixed(2)} ≥ ${(r.reqAs ?? 0).toFixed(2)} ซม.²` : r.needCut ? "วิ่งผ่านเสาเข้าคานตัวสูง ทาบ ≥ 1.3ld (12.15.1)" : "วิ่งผ่านเสาเข้าคานตัวสูง ≥ ld (12.12.1)");
   leader(c + Lb - 0.12, botL + cv, Math.min(yLo, botH - 0.3) - 0.3, "เหล็กล่างเข้าเสา ≥ 15 ซม.", 0, same ? "ต่อเนื่องผ่านเสา (12.11.1)" : "งอขอขึ้นในเสา (12.11.1)");

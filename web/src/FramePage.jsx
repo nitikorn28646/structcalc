@@ -122,9 +122,11 @@ function AutoBeamTypes({ frame, set, res }) {
       // then every beam is LOCKED to its type (user 2026-11-19: editing B5 must not move its beams to B6) and beams the user set by hand keep theirs
       const fz = finalizeGenerated(frame, g), nOkF = fz.res.floors.flatMap((a) => a.spans).filter((x) => x.ok).length;
       set("beamTypes", fz.beamTypes); set("floors", fz.floors); set("beamAutoK", n);
-      const kept = beamCounts(frame).hand;
-      if (kept) { setMsg({ ok: nOkF === g.n, text: `ได้ ${fz.beamTypes.length} type · คานที่กำหนดเอง ${kept} ตัวคงเดิม · คานผ่าน ${nOkF}/${g.n} · ทุกคานล็อค type แล้ว` }); return; }
-      setMsg({ ok: g.ok === g.n, text: `ได้ ${n} type${n < k ? ` (ขอ ${k} กลุ่ม — กลุ่มที่ได้หน้าตัดเดียวกันรวมกัน และ type ที่ไม่มีคานใช้ถูกตัดออก)` : ""} · คานผ่าน ${g.ok}/${g.n} · ค่าคาน ≈ ${Math.round(g.cost).toLocaleString()} บาท (เดิม ${Math.round(cost).toLocaleString()}) · ทุกคานล็อค type แล้ว (แก้เหล็กได้โดยคานไม่ย้าย type)` });
+      const kept = beamCounts(frame).hand, allow = g.allowed ?? [0.2], used = new Set(fz.res.floors.flatMap((a) => a.spans).map((x) => x.typeIdx));
+      const wide = fz.beamTypes.filter((t, i) => used.has(i) && !allow.some((x) => Math.abs(x - t.b) < 1e-9));
+      const wTxt = wide.length ? ` · ⚠ ช่วงที่กว้าง ${allow.map((x) => Math.round(x * 100)).join("/")} ซม. ลึกถึง 80 ซม. ยังไม่ผ่าน จึงใช้ ${wide.map((t) => `${t.name} ${Math.round(t.b * 100)}×${Math.round(t.h * 100)}`).join(", ")}` : "";
+      if (kept) { setMsg({ ok: nOkF === g.n && !wide.length, text: `ได้ ${fz.beamTypes.length} type · คานที่กำหนดเอง ${kept} ตัวคงเดิม · คานผ่าน ${nOkF}/${g.n} · ทุกคานล็อค type แล้ว${wTxt}` }); return; }
+      setMsg({ ok: g.ok === g.n && !wide.length, text: `ได้ ${n} type${n < k ? ` (ขอ ${k} กลุ่ม — กลุ่มที่ได้หน้าตัดเดียวกันรวมกัน และ type ที่ไม่มีคานใช้ถูกตัดออก)` : ""} · คานผ่าน ${g.ok}/${g.n} · ค่าคาน ≈ ${Math.round(g.cost).toLocaleString()} บาท (เดิม ${Math.round(cost).toLocaleString()}) · ทุกคานล็อค type แล้ว (แก้เหล็กได้โดยคานไม่ย้าย type)${wTxt}` });
     } catch (e) { setMsg({ ok: false, text: e.message }); } finally { setBusy(false); }
   }, 30); };
   // compare type counts (user 2026-11-05: "6 and 14 types both gave 4 types with different bars — how do I choose?"): the number asked is only
@@ -153,6 +155,9 @@ function AutoBeamTypes({ frame, set, res }) {
           <button disabled={busy} onClick={() => run(want)} className={`${btnCls} py-1.5`}>จัด {want} type</button></span>
         {k0 > 0 && <button disabled={busy} onClick={() => run(nNow)} className={`${btnGhost} py-1.5`}>↻ จัดใหม่ ({nNow} type)</button>}
         <button disabled={busy || (scan && !scan.done)} onClick={compare} className={`${btnCls} py-1.5`}>{scan && !scan.done ? `กำลังเทียบ… (ลอง ${scan.k}/10)` : "เทียบจำนวน type (1–10)"}</button>
+        <span className="flex items-center gap-1.5 text-[12px] text-gray-600" title="ความกว้างคานที่ให้โปรแกรมใช้ (ค่าเริ่ม 20 ซม.) — ความกว้างอื่นใช้เฉพาะช่วงที่กว้างที่เลือกไว้ลึกถึง 80 ซม. แล้วยังไม่ผ่าน (แจ้งชื่อ type)">กว้าง
+          {[0.2, 0.25, 0.3].map((w) => { const cur = frame.beamWidths?.length ? frame.beamWidths : [0.2], on = cur.some((x) => Math.abs(x - w) < 1e-9);
+            return <label key={w} className="flex items-center gap-0.5"><input type="checkbox" checked={on} onChange={() => { const nx = on ? cur.filter((x) => Math.abs(x - w) > 1e-9) : [...cur, w].sort((a, b) => a - b); set("beamWidths", nx.length ? nx : [0.2]); }} />{Math.round(w * 100)}</label>; })} ซม.</span>
         <label className="ml-auto flex items-center gap-1.5 text-[12px] text-gray-600" title="เพิ่มเหล็กก่อน (ค่าเริ่มต้น): เริ่ม 20×40 เสริมเหล็ก DB12 → DB16 → DB20 จนเต็ม 2 ชั้น (ระยะแอ่นก็แก้ด้วยเหล็ก) ไม่ผ่านจริงจึงขยับหน้าตัดถัดไปที่เล็กที่สุด · 20×40 ก่อน: ใช้ 20×40 ถ้าผ่าน ไม่ผ่าน → หน้าตัดที่ถูกที่สุดที่ผ่าน (ลึกขั้น 10 ซม., กว้าง 20/25/30; ขั้น 5 ซม. เมื่อไม่มีตัวผ่าน) · ตามลำดับเดิม: 20×40, 20×50, 20×60, 30×60… ตัวแรกที่ผ่าน">วิธีเลือก
           <select value={frame.beamAutoMode ?? "steel"} onChange={(e) => set("beamAutoMode", e.target.value)} className="h-8 rounded-md border border-gray-300 bg-transparent px-1.5 text-[12px]">
             <option value="steel">เพิ่มเหล็กก่อนขยายหน้าตัด</option><option value="cost">20×40 ก่อน แล้วถูกที่สุด</option><option value="habit">ตามลำดับเดิม (เริ่ม 20×40)</option></select></label>
