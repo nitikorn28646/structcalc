@@ -118,7 +118,10 @@ export function TrussInputs({ d, setD, plates = [] }) {
   return (
     <Panel title="อะเสโครงถัก (Warren)" icon={Ruler} hint="ใช้แทนเหล็กตัว C ในช่วงที่ยาวเกินความยาวที่มีขาย · คอร์ดบนอยู่ที่ระดับอะเส จันทันวางบนคอร์ดบน วางบนหัวเสาที่คอร์ดบน · คิดเป็นช่วงเดี่ยวระหว่างเสา">
       <div className="grid grid-cols-2 gap-3">
-        <div className="col-span-2"><Field label="ใช้โครงถักทุกช่วงที่ยาวเกิน (ว่าง = เลือกเองทีละช่วง)" unit="m"><NumberInput value={d.trussOver ?? ""} step="0.5" onChange={(v) => setD("trussOver", num(v))} /></Field></div>
+        <div className="col-span-2"><Field label="ชนิดอะเสทั้งหลัง"><Select value={d.plateKind ?? "c"} onChange={(v) => setD("plateKind", v)}
+          options={[["c", "เหล็ก C / กล่อง ทุกช่วง"], ["auto", "อัตโนมัติ — เหล็ก C ถ้าผ่านและยาวไม่เกินที่มีขาย ไม่งั้นโครงถัก"], ["truss", "โครงถักทุกช่วง"]]} /></Field></div>
+        {(d.plateKind ?? "c") === "auto" && <div className="col-span-2"><Field label="ความยาวเหล็กที่มีขาย" unit="m"><NumberInput value={d.stockLen ?? 6} step="0.5" onChange={(v) => setD("stockLen", num(v) ?? 6)} /></Field></div>}
+        {(d.plateKind ?? "c") === "c" && <div className="col-span-2"><Field label="หรือใช้โครงถักเฉพาะช่วงที่ยาวเกิน (ว่าง = เลือกเองทีละช่วง)" unit="m"><NumberInput value={d.trussOver ?? ""} step="0.5" onChange={(v) => setD("trussOver", num(v))} /></Field></div>}
         {["top", "bot", "web"].map((g) => (
           <div key={g} className="col-span-2 grid grid-cols-[1fr_76px] items-end gap-2">
             <Field label={TRUSS_GROUPS[g]}><SectionSelect className="h-8 w-full text-[12px]" value={t[g]} onChange={(v) => upd({ [g]: v })} /></Field>

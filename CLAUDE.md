@@ -1059,3 +1059,8 @@ cli/truss-check.mjs 30 (method of sections, virtual work, web V/sinα, Fa = post
 (browser: Yasothon trussOver 3 → 18 trusses pass, ΣR = loads, load down = rolled sections ± steel weight). Joints NOT designed. DXF: อะเส tab button "ส่งออก DXF รูปด้านโครงถัก" → beamDetailDxf trussSheetsDxf (identical trusses once with
 their tags, roofTruss trussDetailModel: chords / webs / supports / panel + depth + span dims / group labels, 1:25, 1:50 when L > 7.5 m; ezdxf 0 errors). P2 (roof trusses replacing rafters) not built yet.
 Truss UI (2026-12-03, user "ไหน" — the panel was below the fold): panel "อะเสโครงถัก" first in the อะเส settings, span table column "ชนิด" (TrussPick: ตั้งต้น / เหล็ก C / โครงถัก; cantilever spans disabled), PlatePick uses the same select; NG note suggests the truss.
+PLATE KIND (2026-12-03, user "คำนวณทั้งหลังเป็นโครงถักอัตโนมัติจะไม่ดีกว่าหรอ"): d.plateKind "c" (default, unchanged) | "auto" (rolled section where
+one passes and L ≤ d.stockLen 6 m, else truss: round 1 designs C, failing non-cantilever spans go to autoT, round 2 re-runs the cont lines + plates;
+interior plates: C first, truss if it fails) | "truss" (every non-cantilever span). Per-span memberTruss still wins. UI select "ชนิดอะเสทั้งหลัง"
+(+ stock length) at the top of the truss panel; trussOver only shown with "c". roof-truss.cjs: weak C fixed 100x50 single → auto makes trusses, no
+C left failing; "truss" = all spans except cantilevers.

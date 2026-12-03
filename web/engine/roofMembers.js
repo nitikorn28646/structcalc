@@ -183,11 +183,16 @@ export function designRoof(g, fr, roof, d) {
   // lattice (Warren) truss instead of a rolled section (user 2026-12-03): d.memberTruss[id] = true | { depth, panels, top, bot, web,
   // cTop, cBot, cWeb } per span, or every simple span longer than d.trussOver (m) unless memberTruss[id] === false. Simple span
   // between its supports, top chord at the plate level (rafters on it, top-chord bearing on the columns).
+  const autoT = new Set(); // "auto": spans whose rolled section failed in the first round
   const trussOpt = (id, L, free) => {
     if (free) return null;
     const own = d.memberTruss?.[id];
     if (own === false) return null;
     if (own) return { ...(d.truss ?? {}), ...(typeof own === "object" ? own : {}) };
+    // d.plateKind (user 2026-12-03 "คำนวณทั้งหลังเป็นโครงถักอัตโนมัติ"): "c" rolled sections (default) · "truss" every span · "auto" a rolled
+    // section where one passes and the span is not longer than the stock length d.stockLen (6 m), else a truss
+    const kind = d.plateKind ?? "c";
+    if (kind === "truss" || (kind === "auto" && (L > (d.stockLen ?? 6) + 1e-9 || autoT.has(id)))) return { ...(d.truss ?? {}) };
     return d.trussOver > 0 && L > d.trussOver + 1e-9 ? { ...(d.truss ?? {}) } : null;
   };
   const pushTruss = (group, id, label, p, q, L, w, loads, o, extra = {}) => {
@@ -356,6 +361,10 @@ export function designRoof(g, fr, roof, d) {
       if (!tro || !pushTruss("plate", ln.id, `อะเสช่วงใน ${ln.tag}`, [...ln.a, g.H], [...ln.b, g.H], ln.L, 0, loads, tro))
         addMember("plate", "plate", "plate", ln.id, `อะเสช่วงใน ${ln.tag}`, [...ln.a, g.H], [...ln.b, g.H], ln.L,
           (section, count) => pointBeam({ ...base, section, selfW: section.w * count, loads, L: ln.L, count }));
+      if (!tro && (d.plateKind ?? "c") === "auto" && d.memberTruss?.[ln.id] !== false && !members[members.length - 1].r.ok) {
+        const cm = members.pop();
+        if (!pushTruss("plate", ln.id, `อะเสช่วงใน ${ln.tag}`, [...ln.a, g.H], [...ln.b, g.H], ln.L, 0, loads, { ...(d.truss ?? {}) })) members.push(cm);
+      }
       const mem = members.pop();
       Object.assign(mem, { tag: ln.tag, inner: true, loads, k: ln.k });
       done.set(k, mem);
@@ -416,7 +425,19 @@ export function designRoof(g, fr, roof, d) {
     const [d0, d1] = el.d, c1 = (d1 - d0 - I2[n]) / el.L;
     return { M: Array.from({ length: n + 1 }, (_, i) => el.M(i * h)), v: I2.map((v, i) => v + d0 + c1 * i * h), V0: el.V(0), V1: el.V(el.L - 1e-9) };
   });
-  const contLines = new Map();
+  const rcDirect = (sp) => (d.plateSupport ?? "cont") === "rc" || (autoPlates && onRCBeam(sp));
+  const bearDirect = [];
+  {
+    for (const sp of aSpans.filter(rcDirect)) {
+      const n = Math.max(1, Math.round(sp.L / D)), W = (sp.wR ?? wR) * sp.L;
+      for (let i = 0; i < n; i++) bearDirect.push({ p: lerp(sp.p, sp.q, (i + 0.5) / n).slice(0, 2), P: W / n, from: "จันทัน" });
+      for (const l of sp.loads.filter((x) => x.P > 0)) bearDirect.push({ p: lerp(sp.p, sp.q, l.a / sp.L).slice(0, 2), P: l.P, from: l.from });
+    }
+  }
+  let contLines = new Map(); const plate00 = members.length;
+  for (let round = 0; round < 2; round++) {
+  if (round) members.splice(plate00);
+  contLines = new Map();
   if ((d.plateSupport ?? "cont") === "cont") {
     // lines = chains of collinear spans sharing an end (plates drawn column to column are one continuous plate)
     const par = aSpans.map((_, k) => k), root = (k) => (par[k] === k ? k : (par[k] = root(par[k])));
@@ -466,15 +487,6 @@ export function designRoof(g, fr, roof, d) {
   // reactions and the posts / interior plates standing on the wall line go down where they are (points at the rafter spacing)
   // an outline edge the program put in as a wall plate (none drawn) that runs along an RC roof beam: no steel plate at all — the rafters
   // sit on the RC beam (user 2026-11-05: "ริมนอกผมไม่ได้สร้างอะเส … ให้คาน คสล รับเลย"), loads down at the rafter spacing like "rc"
-  const rcDirect = (sp) => (d.plateSupport ?? "cont") === "rc" || (autoPlates && onRCBeam(sp));
-  const bearDirect = [];
-  {
-    for (const sp of aSpans.filter(rcDirect)) {
-      const n = Math.max(1, Math.round(sp.L / D)), W = (sp.wR ?? wR) * sp.L;
-      for (let i = 0; i < n; i++) bearDirect.push({ p: lerp(sp.p, sp.q, (i + 0.5) / n).slice(0, 2), P: W / n, from: "จันทัน" });
-      for (const l of sp.loads.filter((x) => x.P > 0)) bearDirect.push({ p: lerp(sp.p, sp.q, l.a / sp.L).slice(0, 2), P: l.P, from: l.from });
-    }
-  }
   const plateEI = new Map(), plate0 = members.length;
   for (let pass = 0; pass < (contLines.size ? 2 : 1); pass++) {
   if (pass === 1) { // second pass with the sections chosen in the first (F9)
@@ -499,6 +511,11 @@ export function designRoof(g, fr, roof, d) {
     else if (sp.free) m.bear = [{ p: (sp.free === "p" ? sp.q : sp.p).slice(0, 2), P: m.r.R }];
     else m.bear = [{ p: sp.p.slice(0, 2), P: m.r.Rl ?? m.r.R }, { p: sp.q.slice(0, 2), P: m.r.Rr ?? m.r.R }];
   }
+  }
+  if (round || (d.plateKind ?? "c") !== "auto") break;
+  const bad = members.slice(plate00).filter((m) => !m.truss && !m.r.ok && !m.free && !m.r.cant && d.memberTruss?.[m.id] !== false).map((m) => m.id);
+  if (!bad.length) break;
+  bad.forEach((id) => autoT.add(id));
   }
   members.filter((x) => x.group === "plate" && !x.inner).forEach((x, k) => { x.tag = `A${k + 1}`; x.edge = Number(x.id.split("-")[1]); });
   members.push(...inner); // interior plates listed after the wall plates (B1, B2, …)
