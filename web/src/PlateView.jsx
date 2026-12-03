@@ -23,6 +23,7 @@ export function PlateInputs({ d, setD, g, plates, sizes, setInner, onAutoInner, 
   const setDiv = (i, v) => { const p = { ...d.plateDiv }; if (v) p[i] = Math.max(1, Math.round(v)); else delete p[i]; setD("plateDiv", p); };
   const inner = plates.filter((m) => m.inner), innerList = () => inner.map((x) => ({ a: [x.p[0], x.p[1]], b: [x.q[0], x.q[1]] }));
   return (<>
+    <TrussInputs d={d} setD={setD} plates={plates} />
     <Panel title="อะเส — ค่าตั้งต้น" icon={Ruler} hint="อะเสส่วนใหญ่ถูกบังคับด้วยระยะแอ่นตัว · ต่อเนื่อง = แนวที่ต่อเต็มหน้าตัดผ่านหัวเสา วิเคราะห์เป็นคานต่อเนื่องจริง (แนวที่มีช่วงเดียวคิดช่วงเดี่ยว) · วางบนคาน คสล. = รับแรงข้ามแค่ระยะพุก">
       <div className="grid grid-cols-2 gap-3">
         <div className="col-span-2"><Field label="การรองรับอะเส"><Select value={d.plateSupport ?? "cont"} onChange={(v) => setD("plateSupport", v)}
@@ -41,7 +42,6 @@ export function PlateInputs({ d, setD, g, plates, sizes, setInner, onAutoInner, 
         ))}
       </List></Section>}
     </Panel>
-    <TrussInputs d={d} setD={setD} plates={plates} />
     <Panel title="ไทป์อะเส" icon={Ruler} hint={d.plateTypes?.length ? "แต่ละช่วงเลือกไทป์ในตาราง · อัตโนมัติ = ไทป์ที่เบาที่สุดที่ผ่าน" : "ยังไม่มีไทป์: แต่ละช่วงเลือกหน้าตัดเองได้ทุกขนาด"}
       action={<button onClick={() => { const n = (d.plateTypes ?? []).length; setD("plateTypes", [...(d.plateTypes ?? []), { name: `AS${n + 1}`, pick: n ? "C:125x50x20x2.3" : "C:150x50x20x2.3", count: 2 }]); }} className={btnCls}><Plus className="h-3.5 w-3.5" />เพิ่มไทป์</button>}>
       {(d.plateTypes ?? []).length > 0 && <List>
@@ -136,6 +136,18 @@ export function TrussInputs({ d, setD, plates = [] }) {
   );
 }
 
+// per-span member kind: default (d.trussOver) / rolled section / lattice truss
+export function TrussPick({ m, d, setD, className = "" }) {
+  const v = d.memberTruss?.[m.id] === false ? "c" : d.memberTruss?.[m.id] ? "t" : "";
+  return (
+    <select className={`${inputCls} !h-8 !px-2 text-[12px] ${className}`} value={v} disabled={!!m.free || !!m.r?.cant}
+      title={m.free || m.r?.cant ? "อะเสยื่นใช้โครงถักไม่ได้" : ""}
+      onChange={(e) => { const t = { ...d.memberTruss }; if (e.target.value === "") delete t[m.id]; else t[m.id] = e.target.value === "t"; setD("memberTruss", t); }}>
+      <option value="">{m.truss ? "ตั้งต้น → โครงถัก" : "ตั้งต้น → เหล็ก C"}</option><option value="c">เหล็ก C / กล่อง</option><option value="t">โครงถัก</option>
+    </select>
+  );
+}
+
 // elevation of one truss: chords, webs coloured by utilisation, joint loads
 export function TrussElevation({ tr, height = 120, className = "" }) {
   if (!tr || tr.error) return null;
@@ -216,7 +228,7 @@ export function PlateTable({ plates, d, setD, setHover, warnings = [], looseN = 
     {looseN > 0 && onCarriers && <button onClick={onCarriers} className="mb-2 rounded-md bg-brand-500 px-3 py-1.5 text-[12px] font-medium text-[#fff] hover:bg-brand-600">เพิ่มอะเสรับ ({looseN} จุดที่ไม่มีอะเสรับ) — ผ่านแต่ละจุดตามแนว X / Y ที่สั้นกว่า ระหว่างอะเส/ผนัง</button>}
     <table className="w-full text-[13px] tabular-nums">
       <thead className="border-b border-gray-200"><tr>
-        {["", "ช่วง", "ยาว (ม.)", "หน้าตัด", "เดี่ยว/คู่", "M (กก.-ม.)", "หน่วยแรง", "ระยะแอ่น", ""].map((t, i) => <th key={i} className={th}>{t}</th>)}
+        {["", "ช่วง", "ยาว (ม.)", "ชนิด", "หน้าตัด", "เดี่ยว/คู่", "M (กก.-ม.)", "หน่วยแรง", "ระยะแอ่น", ""].map((t, i) => <th key={i} className={th}>{t}</th>)}
       </tr></thead>
       <tbody>
         {plates.map((x) => (
@@ -224,6 +236,7 @@ export function PlateTable({ plates, d, setD, setHover, warnings = [], looseN = 
             <td className="pl-2"><i className="block h-3 w-1.5 rounded-full" style={{ background: x.color }} /></td>
             <td className="px-2 py-1"><span className="font-semibold">{x.tag}</span> <span className="text-gray-500">{x.label.replace("อะเส ", "")}</span></td>
             <td className="px-2">{fmt(x.span, 2)}</td>
+            <td className="px-2 py-1"><TrussPick m={x} d={d} setD={setD} className="!w-[150px]" /></td>
             {x.truss ? <td className="px-2 py-1 text-[12px]" title={trussText(x.r.truss)}>โครงถัก ลึก {fmt(x.r.truss.shape.depth, 2)} · {x.r.truss.shape.n} ช่อง</td> : d.plateTypes?.length ? <td className="px-2 py-1"><select className={`${inputCls} !h-8 !w-[190px] !px-2 text-[12px]`} value={d.memberType?.[x.id] ?? ""}
               onChange={(e) => { const m = { ...d.memberType }; if (e.target.value === "") delete m[x.id]; else m[x.id] = Number(e.target.value); setD("memberType", m); }}>
               <option value="">อัตโนมัติ → {x.own ? "" : x.typeName}</option>{d.plateTypes.map((t, i) => <option key={i} value={i}>{t.name} · {plateText({ count: t.count, type: t.pick.split(":")[0], name: t.pick.split(":")[1] })}</option>)}</select></td> :
@@ -260,12 +273,11 @@ export function PlatePick({ m, d, setD, onClose }) {
       </div>
       <div className="mt-2 grid grid-cols-[auto_1fr] items-center gap-2">
         <span className="text-gray-500">ชนิด</span>
-        <select className={`${inputCls} !h-8 !px-2 text-[12px]`} value={d.memberTruss?.[m.id] === false ? "c" : d.memberTruss?.[m.id] ? "t" : ""} onChange={(e) => { const t = { ...d.memberTruss }; if (e.target.value === "") delete t[m.id]; else t[m.id] = e.target.value === "t"; setD("memberTruss", t); }}>
-          <option value="">ตามค่าตั้งต้น → {m.truss ? "โครงถัก" : "เหล็กรูปพรรณ"}</option><option value="c">เหล็กรูปพรรณ (C / กล่อง)</option><option value="t">โครงถัก (Warren)</option></select>
+        <TrussPick m={m} d={d} setD={setD} />
       </div>
       {m.truss && <div className="mt-2"><TrussElevation tr={m.r.truss} height={70} />
         <p className="text-[11px] text-gray-500">ลึก {fmt(m.r.truss.shape.depth, 2)} ม. · {m.r.truss.shape.n} ช่อง · {trussText(m.r.truss)} · {fmt(m.r.truss.weight, 1)} กก.</p></div>}
-      {!ok && <p className="mt-1 text-[11px] text-red-600">{[m.stress > 1 ? "หน่วยแรงเกินค่ายอมให้" : "", m.defl > 1 ? "ระยะแอ่นเกินค่ายอมให้" : ""].filter(Boolean).join(" · ") || "ไม่ผ่านการตรวจ"} — เลือกไทป์ที่ใหญ่ขึ้น หรือเปลี่ยนเป็นคู่</p>}
+      {!ok && <p className="mt-1 text-[11px] text-red-600">{[m.stress > 1 ? "หน่วยแรงเกินค่ายอมให้" : "", m.defl > 1 ? "ระยะแอ่นเกินค่ายอมให้" : ""].filter(Boolean).join(" · ") || "ไม่ผ่านการตรวจ"} — เลือกไทป์ที่ใหญ่ขึ้น เปลี่ยนเป็นคู่ หรือเปลี่ยนชนิดเป็นโครงถัก</p>}
       {!m.truss && <div className="mt-2 grid grid-cols-[1fr_auto] gap-2">
         {types.length ? <select className={`${inputCls} !h-8 !px-2 text-[12px]`} value={d.memberType?.[m.id] ?? ""} onChange={(e) => setType(e.target.value)}>
           <option value="">อัตโนมัติ (เบาสุดที่ผ่าน)</option>{types.map((t, i) => <option key={i} value={i}>{t.name} · {plateText({ count: t.count, type: t.pick.split(":")[0], name: t.pick.split(":")[1] })}</option>)}</select>

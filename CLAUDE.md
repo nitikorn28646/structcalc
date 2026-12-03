@@ -1058,3 +1058,4 @@ group with N, M, KL/r, stresses, equation, ratio, deflection, reactions; "joints
 cli/truss-check.mjs 30 (method of sections, virtual work, web V/sinα, Fa = post, H1-3, design ΣR, depth rules; in the gate), cli/roof-truss.cjs
 (browser: Yasothon trussOver 3 → 18 trusses pass, ΣR = loads, load down = rolled sections ± steel weight). Joints NOT designed. DXF: อะเส tab button "ส่งออก DXF รูปด้านโครงถัก" → beamDetailDxf trussSheetsDxf (identical trusses once with
 their tags, roofTruss trussDetailModel: chords / webs / supports / panel + depth + span dims / group labels, 1:25, 1:50 when L > 7.5 m; ezdxf 0 errors). P2 (roof trusses replacing rafters) not built yet.
+Truss UI (2026-12-03, user "ไหน" — the panel was below the fold): panel "อะเสโครงถัก" first in the อะเส settings, span table column "ชนิด" (TrussPick: ตั้งต้น / เหล็ก C / โครงถัก; cantilever spans disabled), PlatePick uses the same select; NG note suggests the truss.
