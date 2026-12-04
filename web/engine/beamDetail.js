@@ -44,7 +44,8 @@ export function sectionBarSpec(t, at, ext) {
   const fx = fullExtras(ext), mg = (a, x) => { const A = parseBars(a), X = parseBars(x); return A && X && A.bar === X.bar ? [`${A.n + X.n}-${A.bar}`, null] : [a, x]; };
   const top = at === "cant" || at === "sup" ? (fx.top ? mg(t.top, t.topX) : [t.top, t.topX]) : at === "mid" && fx.top ? mg(t.top, t.topX) : [t.top, at === "all" ? t.topX : null];
   const bot = at === "mid" ? (fx.bot ? mg(t.bot, t.botX) : [t.bot, t.botX]) : at === "sup" && fx.bot ? mg(t.bot, t.botX) : [t.bot, null];
-  return { top, bot };
+  const nz = ([a, x]) => [a || null, x || null]; // "" and null both = no bars (else identical sections looked different)
+  return { top: nz(top), bot: nz(bot) };
 }
 const barTxt = (s) => { const b = parseBars(s); return b ? `${b.n}-${b.bar} มม.` : null; };
 const stTxt = (t, s) => `${t.stSets ?? 1}ป-${t.st} มม. @ ${Number(s).toFixed(2)} ม.`;

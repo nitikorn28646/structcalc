@@ -1093,3 +1093,5 @@ Joint / depth / planted details: dims carry numbers only, the words go beside (r
 column labels to the left at mid column height, beam name + column force in the subtitle — no leader crosses a text. beamDetail.js beamSections(t, ext):
 support / mid-span drawn separately only when bars or stirrup spacing differ, else one "ตลอดคาน" (DXF + step 7 cards; report schedule unchanged).
 beamTypes: sSup ≤ sMid (both sections are checked with the support V; mid can need closer stirrups from its smaller d — support never wider).
+2026-12-04 fix (user file: B8 / B9 still two sections): sectionBarSpec normalises "" and null (no extra bars) — saved types with botX "" made the
+sup / mid keys differ, so beamSections never merged them. User's B8 / B9 → one "ตลอดคาน" section.
