@@ -1095,3 +1095,6 @@ support / mid-span drawn separately only when bars or stirrup spacing differ, el
 beamTypes: sSup ≤ sMid (both sections are checked with the support V; mid can need closer stirrups from its smaller d — support never wider).
 2026-12-04 fix (user file: B8 / B9 still two sections): sectionBarSpec normalises "" and null (no extra bars) — saved types with botX "" made the
 sup / mid keys differ, so beamSections never merged them. User's B8 / B9 → one "ตลอดคาน" section.
+2026-12-04 (user: "ตอม่อ 30 แต่เสาชั้น 1 20"): step / depth joint details draw the column ABOVE the beam (floor k + 1, levelDetail jointColUp → row.up)
+at its own width, centred on the column below, from the beam top up (own ties, bars from the joint bottom; the column below stops under the
+beam top); dim number on the column + "เสา ชั้น 1 20 ซม." beside it; groups keyed by the upper width too. Hooks still sized on the column below.
