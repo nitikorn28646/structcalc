@@ -15,6 +15,14 @@ import { devLength, hookFit, parseBars } from "./floor.js";
 const barOf = (t, keys) => { const bs = keys.map((k) => parseBars(t?.[k])).filter(Boolean); return bs.reduce((a, b) => (!a || BARS[b.bar].d > BARS[a.bar].d ? b : a), null); };
 const f2 = (v) => Number(v).toFixed(2), cm = (v) => `${Math.round(v * 1000) / 10}`.replace(/\.0$/, "");
 
+// column size inside a beam–column joint of floor k: the smaller of the column below (floor k) and the column above (floor k + 1),
+// each way (user 2026-12-04: a ตอม่อ 30×30 under a ground beam with a 20×20 column on it → the hooks have 20 cm, not 30)
+export function jointCol(res, k, p, col) {
+  const at = (kk) => res?.columns?.find((c) => c.floor === kk && Math.hypot(c.p[0] - p[0], c.p[1] - p[1]) < 0.01);
+  const cs = [col ?? at(k), at(k + 1)].filter((c) => c?.lv).map((c) => ({ Bx: c.lv.Bx / 100, By: c.lv.By / 100 }));
+  return cs.length ? { Bx: Math.min(...cs.map((c) => c.Bx)), By: Math.min(...cs.map((c) => c.By)) } : null;
+}
+
 // every step joint of the project with what the detail needs
 export function levelJoints(frame, res) { frame = frame?.mat?.law ? { ...frame, mat: designMat(frame.mat) } : frame;
   const out = [], types = frame.beamTypes ?? [], mat = frame.mat ?? {};
@@ -23,7 +31,7 @@ export function levelJoints(frame, res) { frame = frame?.mat?.law ? { ...frame, 
       const hi = types[an.beamTypeOf?.[j.hi] ?? frame.floors[k].beams[j.hi]?.type ?? 0] ?? types[0], lo = types[an.beamTypeOf?.[j.lo] ?? frame.floors[k].beams[j.lo]?.type ?? 0] ?? types[0];
       const col = res.columns?.find((c) => c.floor === k && Math.hypot(c.p[0] - j.p[0], c.p[1] - j.p[1]) < 0.01);
       const alongX = Math.abs((an.levels.beams[j.hi]?.u ?? [1, 0])[0]) >= 0.7;
-      const cs = col?.lv ? { Bx: col.lv.Bx / 100, By: col.lv.By / 100 } : null, along = cs ? (alongX ? cs.Bx : cs.By) : j.colAlong ?? null, perp = cs ? (alongX ? cs.By : cs.Bx) : j.colPerp ?? null;
+      const cs = jointCol(res, k, j.p, col), along = cs ? (alongX ? cs.Bx : cs.By) : j.colAlong ?? null, perp = cs ? (alongX ? cs.By : cs.Bx) : j.colPerp ?? null;
       const hook = j.col && along ? hookFit(hi, mat, { along, perp }) : { ok: false, ldh: null, avail: 0 };
       const loBar = barOf(lo, ["top"]), ld = loBar ? devLength(BARS[loBar.bar].d, mat, true) : 0.3;
       const sps = an.spans.filter((s) => s.members.includes(j.hi) && (Math.hypot(s.a[0] - j.p[0], s.a[1] - j.p[1]) < 0.01 || Math.hypot(s.b[0] - j.p[0], s.b[1] - j.p[1]) < 0.01));
@@ -139,7 +147,7 @@ export function depthJoints(frame, res) { frame = frame?.mat?.law ? { ...frame, 
       const col = res.columns?.find((c) => c.floor === k && near(c.p, p)) ?? null; if (!col && !(frame.floors[k]?.columns ?? []).some((q) => near(q, p))) continue; // at a column only
       seen.add(key);
       const alongX = Math.abs(dir(s1)[0]) >= 0.7;
-      const cs = col?.lv ? { Bx: col.lv.Bx / 100, By: col.lv.By / 100 } : null, along = cs ? (alongX ? cs.Bx : cs.By) : null, perp = cs ? (alongX ? cs.By : cs.Bx) : null;
+      const cs = jointCol(res, k, p, col), along = cs ? (alongX ? cs.Bx : cs.By) : null, perp = cs ? (alongX ? cs.By : cs.Bx) : null;
       const deepFirst = t1.h > t2.h, deep = deepFirst ? t1 : t2, sh = deepFirst ? t2 : t1, sD = deepFirst ? s1 : s2, sS = deepFirst ? s2 : s1;
       const hook = along ? hookFit({ ...deep, top: deep.bot, topX: deep.botX }, mat, { along, perp }) : { ok: false, ldh: null, avail: 0 };
       const shBar = barOf(sh, ["bot"]), ld = shBar ? devLength(BARS[shBar.bar].d, mat, false) : 0.3;
