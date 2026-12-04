@@ -91,7 +91,7 @@ function trimType(t, sps, mat, g) {
     const x = { ...best, st, stSets: n };
     const sSup = steps.find((v) => ok({ ...x, sSup: v, sMid: g.sMin })), sMid = sSup !== undefined ? steps.find((v) => ok({ ...x, sSup, sMid: v })) : undefined;
     if (sSup === undefined || sMid === undefined) continue;
-    const cand = { ...x, sSup, sMid };
+    const cand = { ...x, sSup: Math.min(sSup, sMid), sMid }; // support stirrups never wider than mid-span (both are checked with the support V; user 2026-12-04 B7 @0.20 / @0.15)
     if (beamCost(cand, g) < beamCost(best, g) - 1e-6 || !ok(best)) best = cand;
     break; // the first (smallest) stirrup that works: RB6 before RB9 before two sets (user)
   }
@@ -214,7 +214,7 @@ export function autoBeamTypes(res, mat, k, g = BEAM_GEN, env = null) {
   types.push(...bigTypes);
   // identical types merged, cheapest first, named B1, B2, …
   const uniq = [...new Map(types.map((t) => [`${t.b}|${t.h}|${t.top}|${t.bot}|${t.topX}|${t.botX}|${t.st}|${t.stSets}|${t.sSup}|${t.sMid}`, t])).values()].sort((a, b) => a.cost - b.cost);
-  return { types: uniq.map((t, i) => ({ name: `B${i + 1}`, b: t.b, h: t.h, top: t.top, bot: t.bot, topX: t.topX, botX: t.botX, st: t.st, ...(t.stSets > 1 ? { stSets: t.stSets } : {}), sSup: t.sSup, sMid: t.sMid, auto: true, ...(t.big ? { big: true } : {}), ...(t.wide ? { wide: true } : {}) })), unmatched, big: bigIds.filter((id) => !wideIds.includes(id)), wide: wideIds };
+  return { types: uniq.map((t, i) => ({ name: `B${i + 1}`, b: t.b, h: t.h, top: t.top, bot: t.bot, topX: t.topX, botX: t.botX, st: t.st, ...(t.stSets > 1 ? { stSets: t.stSets } : {}), sSup: Math.min(t.sSup, t.sMid), sMid: t.sMid, auto: true, ...(t.big ? { big: true } : {}), ...(t.wide ? { wide: true } : {}) })), unmatched, big: bigIds.filter((id) => !wideIds.includes(id)), wide: wideIds };
 }
 
 // One press of the button: k types for the whole project. The design forces depend on the types (self weight, stiffness of the

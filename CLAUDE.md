@@ -1087,3 +1087,9 @@ truss ends not on a wall → carrier (carrier / carrierA), hips → truss throug
 first truss; trib by plan area (0.05 m grid, nearest truss line, total = eave area). Design order = carried before carrier. trusssys-check + L hip,
 T hip, narrow-wing L, L gable: all pass, load down = roof + steel (0.00 %). Rect roofs unchanged (old path). Not done: pyramids, uplift, joints.
 JOINT COLUMN SIZE (2026-12-04, user "เสาในแบบผมมันเป็น 20 ซม. ไม่ใช่หรอ" on the depth-joint detail of a GB): joints took the column BELOW the beam (ตอม่อ 30×30) — now the smaller of the column below and the column above, each way (levelDetail.js jointCol for step / depth joints; frame.js colSize → floor.js hookFit). Regress identical, levels-check ok.
+DETAIL LABELS + ONE SECTION + PIER (2026-12-04, user "ตัวหนังสือทับกัน · หัว/กลางคานเหมือนกันแยกทำไม · ตอม่อ 30 ไม่ใช่หรอ"): joint column = the column BELOW the beam again
+(levelDetail.js jointCol, frame.js colSize; the hooks turn down into it — a GB on a ตอม่อ 30×30 → 30), the dim names its level ("ตอม่อ 30 ซม.", row colName).
+Joint / depth / planted details: dims carry numbers only, the words go beside (right of the column), leader notes wrapped (levelDetail wrapNote), planted
+column labels to the left at mid column height, beam name + column force in the subtitle — no leader crosses a text. beamDetail.js beamSections(t, ext):
+support / mid-span drawn separately only when bars or stirrup spacing differ, else one "ตลอดคาน" (DXF + step 7 cards; report schedule unchanged).
+beamTypes: sSup ≤ sMid (both sections are checked with the support V; mid can need closer stirrups from its smaller d — support never wider).

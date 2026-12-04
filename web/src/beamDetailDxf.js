@@ -7,7 +7,7 @@
 import { barLayout } from "./drawings.js";
 import { barLayers, parseBars } from "../engine/floor.js";
 import { STIRRUPS } from "../engine/tables.js";
-import { sectionBarSpec, sectionNotes, extraFootnote, hasExtras, cantNote } from "../engine/beamDetail.js";
+import { sectionBarSpec, sectionNotes, extraFootnote, beamSections, cantNote } from "../engine/beamDetail.js";
 import { ELEVATION_SAMPLE } from "./elevationSample.js";
 import { DXF2010 } from "./dxfTemplate2010.js";
 import { dimItem, dimParts, dimText } from "../engine/dimParts.js";
@@ -186,7 +186,7 @@ export function beamSheetsDxf(itemsIn, mat, project = {}, title = "แบบข�
   // panels: cells = sections of one type (one "ตลอดคาน" when it has no extra bars; + the cantilever "A")
   let panels = items.map(({ t, ext, std }) => {
     const cells = [];
-    if (ext.spans > 0 || !ext.cant) (hasExtras(t) ? [["sup", "ช่วงหัวเสา"], ["mid", "ช่วงกลางคาน"]] : [["all", "ตลอดคาน"]]).forEach(([at, w]) => cells.push({ at, title: `${t.name} ${w}`, tag: t.name }));
+    if (ext.spans > 0 || !ext.cant) beamSections(t, ext).forEach(([at, w]) => cells.push({ at, title: `${t.name} ${w}`, tag: t.name }));
     if (ext.cant > 0) cells.push({ at: "cant", title: `${t.name}A ตลอดคาน`, tag: `${t.name}A`, sub: cantNote(ext) });
     const w = cells.reduce((s) => s + cellW(t), 0) + 2 * pad;
     return { t, ext, cells: cells.map((c) => ({ ...c, t, ext })), w, h: t.h + 0.8, std };

@@ -15,12 +15,11 @@ import { devLength, hookFit, parseBars } from "./floor.js";
 const barOf = (t, keys) => { const bs = keys.map((k) => parseBars(t?.[k])).filter(Boolean); return bs.reduce((a, b) => (!a || BARS[b.bar].d > BARS[a.bar].d ? b : a), null); };
 const f2 = (v) => Number(v).toFixed(2), cm = (v) => `${Math.round(v * 1000) / 10}`.replace(/\.0$/, "");
 
-// column size inside a beam–column joint of floor k: the smaller of the column below (floor k) and the column above (floor k + 1),
-// each way (user 2026-12-04: a ตอม่อ 30×30 under a ground beam with a 20×20 column on it → the hooks have 20 cm, not 30)
+// column size inside a beam–column joint of floor k = the column BELOW the beam (floor k): the hooks of the beam bars turn DOWN into it
+// (user 2026-12-04: a ground beam on a ตอม่อ 30×30 → 30 cm; the 20×20 column above starts at the beam top). Its level name goes on the drawing.
 export function jointCol(res, k, p, col) {
-  const at = (kk) => res?.columns?.find((c) => c.floor === kk && Math.hypot(c.p[0] - p[0], c.p[1] - p[1]) < 0.01);
-  const cs = [col ?? at(k), at(k + 1)].filter((c) => c?.lv).map((c) => ({ Bx: c.lv.Bx / 100, By: c.lv.By / 100 }));
-  return cs.length ? { Bx: Math.min(...cs.map((c) => c.Bx)), By: Math.min(...cs.map((c) => c.By)) } : null;
+  const c = col ?? res?.columns?.find((q) => q.floor === k && Math.hypot(q.p[0] - p[0], q.p[1] - p[1]) < 0.01);
+  return c?.lv ? { Bx: c.lv.Bx / 100, By: c.lv.By / 100, name: c.lv.level ?? c.lv.name ?? null } : null;
 }
 
 // every step joint of the project with what the detail needs
@@ -48,7 +47,7 @@ export function levelJoints(frame, res) { frame = frame?.mat?.law ? { ...frame, 
       const lapLo = 1.3 * Math.max(ld, 0.3), lapAdd = 1.3 * Math.max(ldAdd, 0.3), lapOk = !needCut || (j.dz <= 0.15 + 1e-9 && j.dz <= Math.min(lapLo, nAdd ? lapAdd : lapLo) / 5 + 1e-9);
       out.push({ floor: k, floorName: frame.floors[k].name, line: j.line, p: j.p, dz: j.dz, col: j.col, ok: j.ok && lapOk && sps.every((s) => s.ok), depthOk: j.ok,
         needCut, reqAs, AsLo, nAdd, addBar: nAdd ? `${nAdd}-${hiB.bar}` : null, AsThrough, ldAdd, lapLo, lapAdd, lapOk,
-        hi, lo, hiTop: an.levels.beams[j.hi]?.top ?? 0, loTop: an.levels.beams[j.lo]?.top ?? 0, along, perp, hook, ld, loBar, hiBar: barOf(hi, ["top", "topX"]),
+        hi, lo, hiTop: an.levels.beams[j.hi]?.top ?? 0, loTop: an.levels.beams[j.lo]?.top ?? 0, along, perp, colName: cs?.name ?? null, hook, ld, loBar, hiBar: barOf(hi, ["top", "topX"]),
         spans: sps.map((s) => s.id), mode: !lapOk ? `ต่างระดับ ${Math.round(j.dz * 100)} ซม. เกินระยะทาบไม่สัมผัส (≤ 15 ซม. และ ≤ 1.3ld/5) — ลดความต่างระดับ หรือให้เหล็กบนคานตัวสูงงอขอในเสาได้` : !j.col ? "กลางแนวคาน — ตรวจทั้งช่วงด้วย h − Δ" : hook.ok ? "งอขอในเสาได้ — ใช้ความลึกเต็ม" : "งอขอในเสาไม่พอ — ตรวจที่หัวเสาด้วย h − Δ" });
     }
   });
@@ -59,6 +58,13 @@ export function levelJoints(frame, res) { frame = frame?.mat?.law ? { ...frame, 
 export const jointGroups = (rows) => { const m = new Map();
   for (const r of rows) { const key = `${r.hi?.name}|${r.lo?.name}|${r.along}|${r.dz}`; if (!m.has(key)) m.set(key, { ...r, n: 0, at: [] }); const g = m.get(key); g.n++; g.at.push(r); }
   return [...m.values()]; };
+
+// split a long note into lines of ≤ n characters (at " · " first, then at spaces) — one long line ran over the next label
+export const wrapNote = (s, n = 46) => { const toks = [];
+  String(s ?? "").split(" · ").forEach((part, i) => part.split(" ").forEach((w, j) => toks.push([w, j ? " " : i ? " · " : ""])));
+  const out = []; let cur = "";
+  for (const [w, sep] of toks) { if (cur && (cur + sep + w).length > n) { out.push(cur); cur = w; } else cur = cur ? cur + sep + w : w; }
+  if (cur) out.push(cur); return out; };
 
 export function jointDetailModel(r, mat = {}, o = {}) {
   const P = [], TH = 0.05;
@@ -71,9 +77,9 @@ export function jointDetailModel(r, mat = {}, o = {}) {
   const dimV = (x, y1, y2, label) => P.push(dimItem(x + 0.03, Math.min(y1, y2), x + 0.03, Math.max(y1, y2), 0.03, label, TH * 0.9));
   // leader: a dot on the bar, straight up / down to the text level, then the underline the text sits on (no slanted lines crossing)
   let maxX = -Infinity; // right end of the leader texts (box)
-  const leader = (bx, by, ty, s, ha = 0, s2 = "") => { const w = Math.max(String(s).length, String(s2).length * 0.9) * TH * 0.52 + 0.03, ex = ha === 0 ? bx + w : bx - w; maxX = Math.max(maxX, ex);
+  const leader = (bx, by, ty, s, ha = 0, s2 = "") => { const L2 = s2 ? wrapNote(s2) : [], w = Math.max(String(s).length, ...L2.map((l) => l.length * 0.9)) * TH * 0.6 + 0.03, ex = ha === 0 ? bx + w : bx - w; maxX = Math.max(maxX, ex);
     P.push({ t: "disk", x: bx, y: by, r: 0.008, layer: "C-TEXT" }); poly([[bx, by], [bx, ty], [ex, ty]], "C-TEXT");
-    text(ha === 0 ? bx + 0.015 : bx - 0.015, ty + 0.012, TH, s, "C-TEXT", ha, 1); if (s2) text(ha === 0 ? bx + 0.015 : bx - 0.015, ty - 0.015, TH * 0.82, s2, "C-DIM", ha, 3); };
+    text(ha === 0 ? bx + 0.015 : bx - 0.015, ty + 0.012, TH, s, "C-TEXT", ha, 1); L2.forEach((l, i) => text(ha === 0 ? bx + 0.015 : bx - 0.015, ty - 0.015 - i * TH * 0.95, TH * 0.82, l, "C-DIM", ha, 3)); return L2.length; };
 
   const c = r.along ?? 0.25, h1 = r.hi?.h ?? 0.4, h2 = r.lo?.h ?? 0.4, dz = r.dz, cv = (mat.cover ?? 3) / 100 + 0.01, Lb = 1.3;
   const dbH = (BARS[r.hiBar?.bar]?.d ?? 1.2) / 100, dbL = (BARS[r.loBar?.bar]?.d ?? 1.2) / 100, botH = -h1, botL = -dz - h2, same = Math.abs(botH - botL) < 0.005;
@@ -103,15 +109,16 @@ export function jointDetailModel(r, mat = {}, o = {}) {
     bar([[c + Lb - 0.05, botL + cv], [0.05, botL + cv], [0.05, botL + cv + Math.max(12 * dbL, 0.1)]], dbL, "C-BAR-EXTRA");
   }
   // dimensions
-  dimH(0, c, Math.min(yLo, botH - 0.3) - 0.12, `เสา ${cm(c)} ซม.`, false);
-  dimH(0, xh, 0.12, r.hook?.ok ? `ฝังในเสา ${cm(ldh)} ซม. — ผ่าน` : `ฝังได้ ${cm(xh)} ซม. ไม่ถึง ${cm(ldh)} → หัวเสาคิดคานลึกแค่ ${cm(h1 - dz)} ซม. (h − Δ)`);
+  dimH(0, c, Math.min(yLo, botH - 0.3) - 0.12, `${r.colName ? `เสา${r.colName.startsWith('ตอม่อ') ? '' : ' '}${r.colName}`.replace(/^เสาตอม่อ/, 'ตอม่อ') : 'เสา'} ${cm(c)} ซม.`, false);
+  dimH(0, xh, 0.12, `${cm(r.hook?.ok ? ldh : xh)}`); // number only; the words go right of the column (the long label ran over the column, user 2026-12-04)
+  wrapNote(r.hook?.ok ? `ฝังในเสา ${cm(ldh)} ซม. — ผ่าน` : `ฝังได้ ${cm(xh)} ซม. ไม่ถึง ldh ${cm(ldh)} ซม. · หัวเสาคิดคานลึกแค่ ${cm(h1 - dz)} ซม. (h − Δ)`, 34).forEach((l, i) => text(c + 0.06, 0.2 - i * TH * 0.95, TH * 0.82, l, "C-DIM", 0, 1));;
   { const xl = -Math.min(ld, Lb - 0.1), yd = botH - 0.16; line(xl, yl - 0.02, xl, yd - 0.03, "C-DIM", true); line(0, botH - 0.02, 0, yd - 0.03, "C-DIM"); dimH(xl, 0, yd, r.needCut ? `ทาบ ≥ 1.3ld ${cm(ld)} ซม.` : `≥ ld ${cm(ld)} ซม.`, false); }
   dimV(-Lb - 0.15, botH, 0, `${cm(h1)}`); dimV(c + Lb + 0.15, botL, -dz, `${cm(h2)}`); dimV(c + Lb + 0.32, -dz, 0, `Δ ${cm(dz)}`);
   line(c + 0.05, 0, c + Lb + 0.36, 0, "C-DIM", true);
   // labels
   const nH = (b) => (b ? `${b.n}-${b.bar} มม.` : "เหล็กบน");
-  leader(-0.85, -cv, yHi + 0.12, `เหล็กบน ${r.hi?.name ?? ""} ${nH(parseBars(r.hi?.top))}`, 0, `งอขอ 90° ฝังในเสา ≥ ldh (ACI 318-11 12.5)${r.hook?.ties ? ` · ปลอกเสา @ ≤ 3db = ${cm(3 * dbH)} ซม. ช่วงขอ (12.5.3b)` : ""}`);
-  leader(c + 0.85, yl, yHi + 0.12, r.addBar ? `เหล็กบน ${r.lo?.name ?? ""} ${nH(parseBars(r.lo?.top))} + ${r.addBar} มม. ผ่านรอยต่อ` : `เหล็กบน ${r.lo?.name ?? ""} ${nH(parseBars(r.lo?.top))}`, 0,
+  leader(-0.85, -cv, yHi + 0.2, `เหล็กบน ${r.hi?.name ?? ""} ${nH(parseBars(r.hi?.top))}`, 0, `งอขอ 90° ฝังในเสา ≥ ldh (ACI 318-11 12.5)${r.hook?.ties ? ` · ปลอกเสา @ ≤ 3db = ${cm(3 * dbH)} ซม. ช่วงขอ (12.5.3b)` : ""}`);
+  leader(c + 0.85, yl, yHi + 0.2, r.addBar ? `เหล็กบน ${r.lo?.name ?? ""} ${nH(parseBars(r.lo?.top))} + ${r.addBar} มม. ผ่านรอยต่อ` : `เหล็กบน ${r.lo?.name ?? ""} ${nH(parseBars(r.lo?.top))}`, 0,
     r.addBar ? `ตัวเสริม: ในคานตัวสูง ≥ 1.3ld ${cm(r.lapAdd ?? 0.4)} · ในคานตัวต่ำ ≥ ld ${cm(Math.max(r.ldAdd ?? 0.3, 0.3))} ซม. · As ${(r.AsThrough ?? 0).toFixed(2)} ≥ ${(r.reqAs ?? 0).toFixed(2)} ซม.²` : r.needCut ? "วิ่งผ่านเสาเข้าคานตัวสูง ทาบ ≥ 1.3ld (12.15.1)" : "วิ่งผ่านเสาเข้าคานตัวสูง ≥ ld (12.12.1)");
   leader(c + Lb - 0.12, botL + cv, Math.min(yLo, botH - 0.3) - 0.3, "เหล็กล่างเข้าเสา ≥ 15 ซม.", 0, same ? "ต่อเนื่องผ่านเสา (12.11.1)" : "งอขอขึ้นในเสา (12.11.1)");
   text(-Math.min(Math.max(r.ld ?? 0.3, 0.3), Lb - 0.1) - 0.05, botH - 0.035, TH, `${r.hi?.name ?? ""} ${cm(r.hi?.b ?? 0.2)}×${cm(h1)} หลังคาน ${r.hiTop > 0 ? "+" : ""}${f2(r.hiTop)}`, "C-TEXT", 2, 3); // ends left of the ld extension line
@@ -119,7 +126,7 @@ export function jointDetailModel(r, mat = {}, o = {}) {
   const title = o.title ?? "รายละเอียดคานต่างระดับที่หัวเสา", yT = Math.min(yLo, botH - 0.3) - 0.55;
   text(c / 2, yT, TH * 1.4, title, "C-TITLE", 1, 0);
   text(c / 2, yT - 0.12, TH * 0.9, `${o.sub ?? ""}มาตราส่วน ${o.scale ?? "1:25"}`, "C-TEXT", 1, 0); // drawn at true size on the 1:25 sheet (user 2026-11-20)
-  return { items: P, box: [-Lb - 0.45, yT - 0.2, Math.max(c + Lb + 0.75, maxX + 0.05), yHi + 0.3] };
+  return { items: P, box: [-Lb - 0.45, yT - 0.2, Math.max(c + Lb + 0.75, maxX + 0.05), yHi + 0.38] };
 }
 
 // ── Beams of different depth meeting at a column with their TOPS level (user 2026-11-20: "คานคนละ type หลังคานเท่ากัน ท้องคานต่างระดับ") ──
@@ -153,7 +160,7 @@ export function depthJoints(frame, res) { frame = frame?.mat?.law ? { ...frame, 
       const shBar = barOf(sh, ["bot"]), ld = shBar ? devLength(BARS[shBar.bar].d, mat, false) : 0.3;
       const ok = !lateral || hook.ok, mode = hook.ok ? "เหล็กล่างคานลึกงอขอขึ้นในเสาได้ (ยึดเต็มกำลัง)" : lateral ? "มีแรงด้านข้าง — เหล็กล่างคานลึกต้องยึดเต็มกำลังแต่เสาสั้นกว่า ldh: ขยายเสา หรือใช้เหล็กเล็กลง" : "เสาสั้นกว่า ldh — เหล็กล่างคานลึกงอขอเข้าเสา ≥ 15 ซม. (ไม่มีแรงด้านข้าง ข้อ 12.11.1 พอ)";
       const modeShort = hook.ok ? "ขอยึดในเสาได้" : lateral ? "ไม่ผ่าน: ต้องยึดเต็มกำลัง เสาสั้นกว่า ldh" : "เข้าเสา ≥ 15 ซม. (ไม่มีแรงด้านข้าง)";
-      out.push({ floor: k, floorName: frame.floors[k]?.name, line: s1.line, p, col: !!col, deep, sh, modeShort, dh: +(deep.h - sh.h).toFixed(3), deepLeft: deepFirst, along, perp, hook, ld, shBar, deepBar: barOf(deep, ["bot"]),
+      out.push({ floor: k, floorName: frame.floors[k]?.name, line: s1.line, p, col: !!col, deep, sh, modeShort, dh: +(deep.h - sh.h).toFixed(3), deepLeft: deepFirst, along, perp, colName: cs?.name ?? null, hook, ld, shBar, deepBar: barOf(deep, ["bot"]),
         top: (lv1?.top ?? 0), lateral, spans: [s1.id, s2.id], deepSpan: sD.id, shSpan: sS.id, ok: ok && s1.ok !== false && s2.ok !== false, jointOk: ok, mode });
     }
   });
@@ -196,18 +203,19 @@ export function depthDetailModel(r, mat = {}, o = {}) {
   bar([[c + Lb - 0.05, -hS + cv], [xl, -hS + cv]], dbS, "C-BAR-EXTRA");
   // dims
   const yb = -hD - 0.42; // dimension rows under the deep soffit: ld, ldh, column
-  line(xl, -hS + cv - 0.02, xl, -hD - 0.14, "C-DIM", true); line(0, -hD - 0.02, 0, yb - 0.14, "C-DIM", true); dimH(xl, 0, -hD - 0.12, `≥ ld ${cm(ld)} ซม.`, false);
-  line(xh, -hD + cv - 0.02, xh, -hD - 0.28, "C-DIM", true); dimH(0, xh, -hD - 0.26, r.hook?.ok ? `ฝังในเสา ${cm(ldh)} ซม. — ผ่าน` : r.lateral ? `ฝังได้ ${cm(xh)} ซม. — ไม่พอ (ต้องการ ${cm(ldh)} ซม.)` : `ฝังในเสา ${cm(xh)} ซม. — ผ่าน (ขั้นต่ำ 15 ซม.)`, false);
-  line(c, -hS - 0.02, c, yb - 0.14, "C-DIM", true); dimH(0, c, yb - 0.12, `เสา ${cm(c)} ซม.`, false);
+  line(xl, -hS + cv - 0.02, xl, -hD - 0.14, "C-DIM", true); line(0, -hD - 0.02, 0, yLo - 0.14, "C-DIM", true); dimH(xl, 0, -hD - 0.12, `≥ ld ${cm(ld)} ซม.`, false);
+  line(xh, -hD + cv - 0.02, xh, -hD - 0.28, "C-DIM", true); dimH(0, xh, -hD - 0.26, `${cm(r.hook?.ok ? ldh : xh)}`, false); // number only; words right of the column (user 2026-12-04: texts overlapped)
+  wrapNote(r.hook?.ok ? `ขอฝังในเสา ${cm(ldh)} ซม. — ผ่าน` : r.lateral ? `ขอฝังได้ ${cm(xh)} ซม. — ไม่พอ (ต้องการ ${cm(ldh)} ซม.)` : `ขอฝังในเสา ${cm(xh)} ซม. — ผ่าน (ขั้นต่ำ 15 ซม.)`, 34).forEach((l, i) => text(c + 0.06, -hD - 0.2 - i * TH * 0.95, TH * 0.82, l, "C-DIM", 0, 1));
+  line(c, -hS - 0.02, c, yLo - 0.14, "C-DIM", true); dimH(0, c, yLo - 0.12, `${r.colName ? `เสา${r.colName.startsWith('ตอม่อ') ? '' : ' '}${r.colName}`.replace(/^เสาตอม่อ/, 'ตอม่อ') : 'เสา'} ${cm(c)} ซม.`, false);
   dimV(-Lb - 0.15, -hD, 0, `${cm(hD)}`); dimV(c + Lb + 0.15, -hS, 0, `${cm(hS)}`); dimV(c + Lb + 0.32, -hD, -hS, `Δh ${cm(hD - hS)}`);
   line(c + 0.05, -hD, c + Lb + 0.36, -hD, "C-DIM", true);
   const nB = (b) => (b ? `${b.n}-${b.bar} มม.` : "");
   leader(-0.85, -cv, yHi + 0.12, `เหล็กบน ${nB(barOf(r.deep, ["top"]))} ต่อเนื่องผ่านเสา`, "หลังคานเท่ากัน (12.12.1)");
   leader(c + 0.6, -hS + cv, yHi + 0.12, `เหล็กล่าง ${r.sh?.name ?? ""} ${nB(r.shBar)}`, "วิ่งผ่านเสาเข้าคานลึก ≥ ld (12.11.1)");
-  leader(-1.0, -hD + cv, yb - 0.3, `เหล็กล่าง ${r.deep?.name ?? ""} ${nB(r.deepBar)}`, `งอขอ 90° ขึ้นในเสา ≥ ldh${r.lateral ? " (ยึดเต็มกำลัง 12.11.2)" : " (≥ 15 ซม. 12.11.1)"}`);
+  leader(-1.0, -hD + cv, yLo - 0.32, `เหล็กล่าง ${r.deep?.name ?? ""} ${nB(r.deepBar)}`, `งอขอ 90° ขึ้นในเสา ≥ ldh${r.lateral ? " (ยึดเต็มกำลัง 12.11.2)" : " (≥ 15 ซม. 12.11.1)"}`);
   text(-Lb + 0.05, -hD - 0.035, TH, `${r.deep?.name ?? ""} ${cm(r.deep?.b ?? 0.2)}×${cm(hD)}`, "C-TEXT", 0, 3);
   text(c + Lb - 0.05, -hS - 0.035, TH, `${r.sh?.name ?? ""} ${cm(r.sh?.b ?? 0.2)}×${cm(hS)}`, "C-TEXT", 2, 3);
-  const title = o.title ?? "รายละเอียดคานลึกต่างกันที่หัวเสา (หลังคานเท่ากัน)", yT = yb - 0.62;
+  const title = o.title ?? "รายละเอียดคานลึกต่างกันที่หัวเสา (หลังคานเท่ากัน)", yT = yLo - 0.58;
   text(c / 2, yT, TH * 1.4, title, "C-TITLE", 1, 0);
   text(c / 2, yT - 0.12, TH * 0.9, `${o.sub ?? ""}มาตราส่วน ${o.scale ?? "1:25"}`, "C-TEXT", 1, 0);
   return { items: P, box: [-Lb - 0.3, yT - 0.2, c + Lb + 0.5, yHi + 0.3] }; // narrow enough for two details side by side on the A3 sheet

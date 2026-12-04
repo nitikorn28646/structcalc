@@ -85,6 +85,13 @@ export function cantNote(ext) {
   return ext.cantBack > 0 ? `เหล็กบนงอขอที่ปลาย ฝากช่วงหลัง ≥ ${Number(ext.cantBack).toFixed(2)} ม.` : ext.cantThrough ? "เหล็กบนงอขอที่ปลาย ยาวตลอดช่วงหลัง" : "เหล็กบนงอขอที่ปลาย ฝังในเสา ≥ ld";
 }
 export const hasExtras = (t) => !!(parseBars(t.topX) || parseBars(t.botX));
+// sections to draw for a type (not the cantilever "A"): support + mid-span only when they really differ (bars or stirrup spacing);
+// identical (extras merged into full-length bars, same stirrups) → ONE section "ตลอดคาน" (user 2026-12-04: "หัวคานกลางคานเหมือนกัน จะแยกทำไม")
+export function beamSections(t, ext) {
+  if (!hasExtras(t)) return [["all", "ตลอดคาน"]];
+  const key = (at) => JSON.stringify([sectionBarSpec(t, at, ext), sectionNotes(t, at, ext).map((n) => n.text)]);
+  return key("sup") === key("mid") ? [["sup", "ตลอดคาน"]] : [["sup", "ช่วงหัวเสา"], ["mid", "ช่วงกลางคาน"]];
+}
 export function extraFootnote(at, ext, short = false) {
   if (at === "cant") { const p = [ext?.cantThrough && `${ext.cantThrough} ตัวมีช่วงหลังสั้น: เหล็กบนยาวตลอดช่วงหลัง`, ext?.cantNoBack && `${ext.cantNoBack} ตัวไม่มีช่วงหลัง: ฝังในเสา ≥ ld`].filter(Boolean);
     return p.length && (ext.cantBack > 0 || p.length > 1) ? `* ${p.join(" · ")}` : ""; }

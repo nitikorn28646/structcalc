@@ -168,17 +168,18 @@ export function plantedDetailModel(r, mat = {}, o = {}) {
   dimH(0, c, yHi + 0.1, `เสา ${cmS(c)} ซม.`);
   dimV(xc - Lb - 0.15, yLo, 0, `${cmS(h)}`);
   dimV(c + 0.16, yEnd, 0, `${(r.avail ?? 0).toFixed(1)} ซม.`);
-  dimH(z0, z1, yLo - 0.12, `ปลอกคาน @${(sz).toFixed(2)} ม. ช่วง ${(z1 - z0).toFixed(2)} ม. (เสา + d สองข้าง)`, false);
+  dimH(z0, z1, yLo - 0.12, `${(z1 - z0).toFixed(2)}`, false); // number only — the words go on a leader (user 2026-12-04: texts overlapped)
   // labels
-  leader(c - xb - off, 0.3, yHi + 0.32, `เหล็กเสา ${r.lv?.n ?? ""}-${r.lv?.mainBar ?? ""} มม. ลงถึงเหล็กล่างคาน`, 0,
-    `ฝังในคาน ${(r.avail ?? 0).toFixed(1)} ${r.compOk ? "≥" : "<"} ldc ${(r.ldc ?? 0).toFixed(1)} ซม. (12.3.2)`);
-  leader(xb + off - tail, yEnd, yLo - 0.62, `งอขอ 90° ตามแนวคาน ปลาย ${cmS(tail)} ซม. (12db)`, 2, r.tension ? `เสามีแรงดึง: ขอยาว ≥ ldh ${(r.ldh ?? 0).toFixed(1)} ซม. (12.5)` : "วางบนเหล็กล่างคาน");
-  if (off > 0.001) leader(xb, 0.05 + 3 * off, yHi + 0.6, `ดัดเยื้องเข้า ${cmS(off)} ซม. ความชัน 1:6 (7.8.1) ให้อยู่ในปลอกคาน`, 2);
-  leader(cvc, s / 2, yHi + 0.6 + (off > 0.001 ? 0.22 : 0), `ปลอกเสา ${r.lv?.tieBar ?? ""} @${s.toFixed(2)} ม. — ตัวแรก ${cmS(s / 2)} ซม. เหนือคาน · ต่อเนื่องลงในคาน`, 2);
-  leader(xc + Lb - 0.25, yLo + cv + dst + dbBot / 2, yLo - 0.44, `${r.beamName ?? t.name ?? ""} ${cmS(t.b ?? 0.2)}×${cmS(h)} — เหล็กบน ${t.top ?? ""} · ล่าง ${t.bot ?? ""}`, 2);
-  text(xc - Lb + 0.05, yLo - 0.035, TH, `แรงจากเสา ${Math.round(r.P ?? 0).toLocaleString()} กก.`, "C-TEXT", 0, 3);
-  const title = o.title ?? "รายละเอียดเสาตั้งบนคาน", yT = yLo - 1.02;
+  // labels of the column: to the LEFT at mid column height (vertical leaders up through the column crossed the "เสา … ซม." dimension)
+  const yTie = s / 2 + s * Math.max(0, Math.round((0.62 - s / 2) / s));
+  leader(xb, 0.86, 0.86, `เหล็กเสา ${r.lv?.n ?? ""}-${r.lv?.mainBar ?? ""} มม. ลงถึงเหล็กล่างคาน`, 2, `ฝังในคาน ${(r.avail ?? 0).toFixed(1)} ${r.compOk ? "≥" : "<"} ldc ${(r.ldc ?? 0).toFixed(1)} ซม. (12.3.2)`);
+  leader(cvc, yTie, Math.min(yTie, 0.66), `ปลอกเสา ${r.lv?.tieBar ?? ""} @${s.toFixed(2)} ม. — ตัวแรก ${cmS(s / 2)} ซม. เหนือคาน · ต่อเนื่องลงในคาน`, 2);
+  if (off > 0.001) leader(xb, 0.05 + 3 * off, 0.4, `ดัดเยื้องเข้า ${cmS(off)} ซม. ความชัน 1:6 (7.8.1) ให้อยู่ในปลอกคาน`, 2);
+  // under the beam: hook (left), stirrup zone (right) on one row, the beam name one row lower (no leader crosses a text)
+  leader(xb + off - tail, yEnd, yLo - 0.44, `งอขอ 90° ตามแนวคาน ปลาย ${cmS(tail)} ซม. (12db)`, 2, r.tension ? `เสามีแรงดึง: ขอยาว ≥ ldh ${(r.ldh ?? 0).toFixed(1)} ซม. (12.5)` : "วางบนเหล็กล่างคาน");
+  leader(z1, yLo + cv + 0.06, yLo - 0.44, `ปลอกคาน @${sz.toFixed(2)} ม. ช่วง ${(z1 - z0).toFixed(2)} ม.`, 0, "เสา + d สองข้าง");
+  const title = o.title ?? "รายละเอียดเสาตั้งบนคาน", yT = yLo - 0.82;
   text(xc, yT, TH * 1.4, title, "C-TITLE", 1, 0);
-  text(xc, yT - 0.12, TH * 0.9, `${o.sub ?? ""}มาตราส่วน ${o.scale ?? "1:25"}`, "C-TEXT", 1, 0);
-  return { items: P, box: [Math.min(xc - Lb - 0.45, minX - 0.05), yT - 0.2, Math.max(xc + Lb + 0.2, maxX + 0.05), yHi + 0.95] };
+  text(xc, yT - 0.12, TH * 0.9, `${o.sub ?? ""}${r.beamName ?? t.name ?? ""} ${cmS(t.b ?? 0.2)}×${cmS(h)} บน ${t.top ?? ""} · ล่าง ${t.bot ?? ""} · แรงจากเสา ${Math.round(r.P ?? 0).toLocaleString()} กก. · มาตราส่วน ${o.scale ?? "1:25"}`, "C-TEXT", 1, 0);
+  return { items: P, box: [Math.min(xc - Lb - 0.45, minX - 0.05), yT - 0.2, Math.max(xc + Lb + 0.2, maxX + 0.05), yHi + 0.35] };
 }
