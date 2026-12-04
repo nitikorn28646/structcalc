@@ -6,7 +6,11 @@
 //  • jack (mono) trusses square to every eave wall where no common truss reaches: from the wall inward to the first hip line or girder;
 //  • hip trusses along each hip line: wall corner → girder apex; they carry the jacks that end on them;
 //  • load path jacks → hip trusses / girders → walls. Battens / purlins span between trusses (purlin design uses D = s).
-// Roofs with valleys (L / T plans) and pyramid roofs (no ridge) are not laid out yet (error → conventional framing).
+// Roofs with valleys (L / T / U plans, layoutValley): ridges by priority (higher, then longer); commons square to each ridge span its
+// own two faces (virtual walls at ±(zr − H)/tanθ), the truss profile = those two faces (valley sets sit on top, not designed — their
+// area is carried by the trusses below); a lower ridge's commons stop at the higher ridge's strip, the last one becomes the GIRDER that
+// carries the ends of the higher commons over the wing opening; jacks from the walls end on the first truss; loads by plan area
+// (each plan point → nearest truss), total = eave area exactly. Pyramid roofs (no ridge) are not laid out (error → conventional framing).
 // Joints / screws / bolts are NOT checked; wind uplift is not checked (gravity D + L).
 import { SECTIONS, findSection } from "./steelSections.js";
 import { FY } from "./roofDesign.js";
@@ -52,8 +56,8 @@ function firstHit(p, u, segs, eps = 1e-4) {
 export function layoutTrusses(g, d) {
   const s = trussSpacing(d), W = g.pts.map((p) => [p[0], p[1]]), E = g.eave.map((p) => [p[0], p[1]]);
   const ridges = g.lines.filter((l) => l.type === "ridge"), hips = g.lines.filter((l) => l.type === "hip");
-  if (g.lines.some((l) => l.type === "valley")) return { error: "ระบบโครงถักยังไม่รองรับหลังคาที่มีตะเข้ราง (แปลนตัว L / T) — ใช้ระบบธรรมดา หรือรอเวอร์ชันถัดไป" };
   if (!ridges.length) return { error: "ระบบโครงถักต้องมีอกไก่ (หลังคาทรงพีระมิดยังไม่รองรับ)" };
+  if (g.lines.some((l) => l.type === "valley")) return layoutValley(g, d);
   const near2 = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) < 1e-3;
   const trusses = [];
   const section = (p, u) => { // span between walls through plan point p along u, with the eave overhangs
@@ -141,10 +145,139 @@ export function layoutTrusses(g, d) {
   return { trusses, s, Aeave };
 }
 
+// ── roofs with valleys ──
+const pip = (P, x) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const a = P[i], b = P[j]; if ((a[1] > x[1]) !== (b[1] > x[1]) && x[0] < ((b[0] - a[0]) * (x[1] - a[1])) / (b[1] - a[1]) + a[0]) c = !c; } return c; };
+const segDist = (p, a, b) => { const e = sub(b, a), L2 = dot(e, e), t = L2 ? Math.max(0, Math.min(1, dot(sub(p, a), e) / L2)) : 0; return len(sub(p, add(a, e, t))); };
+const bdist = (P, p) => Math.min(...P.map((a, i) => segDist(p, a, P[(i + 1) % P.length])));
+const inOn = (P, p, tol = 0.02) => pip(P, p) || bdist(P, p) < tol;
+// collinear ridge pieces of one level meeting end to end (the skeleton splits a ridge where a wing ridge meets it) → one ridge
+function mergeRidges(rs) {
+  const L = rs.map((r) => ({ p: [...r.p], q: [...r.q] })), eq = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) < 1e-3;
+  for (let again = true; again;) {
+    again = false;
+    for (let i = 0; i < L.length && !again; i++) for (let j = i + 1; j < L.length && !again; j++) {
+      const A = L[i], B = L[j]; if (Math.abs(A.p[2] - B.p[2]) > 0.01) continue;
+      for (const [a0, a1] of [[A.p, A.q], [A.q, A.p]]) for (const [b0, b1] of [[B.p, B.q], [B.q, B.p]]) {
+        if (again || !eq(a1, b0)) continue;
+        const u = sub(a1, a0), w = sub(b1, b0); if (Math.abs(u[0] * w[1] - u[1] * w[0]) > 1e-4 * len(u) * len(w) || dot(u, w) <= 0) continue;
+        L[i] = { p: a0, q: b1 }; L.splice(j, 1); again = true;
+      }
+    }
+  }
+  return L;
+}
+// does segment A→B pass through the inside of a claimed strip { o, v, u, t0, t1, hw } (shrunk by e)?
+function crossStrip(A, B, c, e = 0.01) {
+  const loc = (P) => [dot(sub(P, c.o), c.v), dot(sub(P, c.o), c.u)], a = loc(A), b = loc(B), dd = [b[0] - a[0], b[1] - a[1]];
+  let lo = 0, hi = 1;
+  for (const [k, mn, mx] of [[0, c.t0 + e, c.t1 - e], [1, -c.hw + e, c.hw - e]]) {
+    if (mx <= mn) return false;
+    if (Math.abs(dd[k]) < 1e-12) { if (a[k] <= mn || a[k] >= mx) return false; continue; }
+    let t1 = (mn - a[k]) / dd[k], t2 = (mx - a[k]) / dd[k]; if (t1 > t2) [t1, t2] = [t2, t1];
+    lo = Math.max(lo, t1); hi = Math.min(hi, t2); if (hi - lo < 1e-9) return false;
+  }
+  return true;
+}
+function layoutValley(g, d) {
+  const s = trussSpacing(d), W = g.pts.map((p) => [p[0], p[1]]), E = g.eave.map((p) => [p[0], p[1]]), tan = g.tan, warnings = [];
+  const hips = g.lines.filter((l) => l.type === "hip"), trusses = [], claimed = [];
+  const ridges = mergeRidges(g.lines.filter((l) => l.type === "ridge")).map((r) => ({ ...r, z: r.p[2], Lr: len(sub(r.q, r.p)) })).sort((a, b) => b.z - a.z || b.Lr - a.Lr);
+  const onWall = (P) => bdist(W, P) < 0.02;
+  const ovAt = (P, u) => { // eave overhang beyond a wall end along u (0 when the line stays inside the walls)
+    if (!onWall(P) || inOn(W, add(P, u, 0.05), 0.01)) return 0;
+    const ie = interval(E, add(P, u, -1e-3), u); return ie ? Math.min(3, Math.max(0, ie[1] - 1e-3)) : 0;
+  };
+  ridges.forEach((r, ri) => {
+    const o = [r.p[0], r.p[1]], R = sub([r.q[0], r.q[1]], o), v = [R[0] / r.Lr, R[1] / r.Lr], u = [-v[1], v[0]], hw = (r.z - g.H) / tan;
+    if (hw < 0.05) return;
+    const sec = (t) => {
+      const p = add(o, v, t), A = add(p, u, -hw), B = add(p, u, hw);
+      if (!inOn(W, A) || !inOn(W, B)) return null;
+      for (let k = 1; k < 20; k++) if (!inOn(W, add(A, u, (2 * hw * k) / 20))) return null;
+      for (let k = 1; k < 12; k++) { const x = (2 * hw * k) / 12, z = surfaceZ(g, add(A, u, x)) - g.H; if (z < tan * Math.min(x, 2 * hw - x) - 0.02 - 0.002 * hw) return null; }
+      if (Math.abs(surfaceZ(g, p) - r.z) > 0.03) return null;
+      if (claimed.some((c) => crossStrip(A, B, c))) return null;
+      return { p, A, B };
+    };
+    const h = Math.min(0.05, r.Lr / 40), N = Math.max(1, Math.ceil(r.Lr / h)), ts = Array.from({ length: N + 1 }, (_, i) => (r.Lr * i) / N);
+    const at = (t) => sec(Math.min(Math.max(t, 1e-3), r.Lr - 1e-3)), okv = ts.map((t) => !!at(t)), runs = [];
+    const edge = (bad, good) => { let a = bad, b = good; for (let k = 0; k < 30; k++) { const m = (a + b) / 2; if (at(m)) b = m; else a = m; } return b; };
+    for (let i = 0; i <= N; i++) if (okv[i] && (i === 0 || !okv[i - 1])) {
+      let j = i; while (j < N && okv[j + 1]) j++;
+      runs.push([i === 0 ? 0 : edge(ts[i - 1], ts[i]), j === N ? r.Lr : edge(ts[j + 1], ts[j])]); i = j;
+    }
+    const hipAt = (e) => hips.some((hh) => Math.hypot(hh.p[0] - e[0], hh.p[1] - e[1]) < 1e-3 || Math.hypot(hh.q[0] - e[0], hh.q[1] - e[1]) < 1e-3);
+    runs.forEach(([t0, t1], k) => {
+      const n = t1 - t0 < 0.05 ? 0 : Math.max(1, Math.ceil((t1 - t0) / s - 1e-9));
+      for (let i = 0; i <= n; i++) {
+        const t = n ? t0 + ((t1 - t0) * i) / n : (t0 + t1) / 2, x = at(t + (i === 0 && n ? 1e-3 : i === n && n ? -1e-3 : 0)) ?? at(t);
+        if (!x) continue;
+        const endT = i === 0 ? t0 : i === n ? t1 : null, mid = add(x.A, sub(x.B, x.A), 0.5);
+        const kind = endT === null ? "common" : onWall(x.A) && onWall(x.B) && onWall(mid) ? "gable"
+          : (endT < 0.05 && hipAt(r.p)) || (endT > r.Lr - 0.05 && hipAt(r.q)) ? "girder" : "common";
+        trusses.push({ id: `R${ri + 1}${runs.length > 1 ? String.fromCharCode(97 + k) : ""}-${i + 1}`, kind, ridge: ri, a: x.A, u, S: 2 * hw, ov: [ovAt(x.A, [-u[0], -u[1]]), ovAt(x.B, u)], trib: 0, apex: x.p, prof: "common" });
+      }
+      claimed.push({ o, v, u, t0, t1, hw });
+    });
+  });
+  if (!trusses.length) return { error: "หาตำแหน่งโครงถักหลักไม่ได้ — รูปทรงหลังคานี้ยังไม่รองรับ" };
+  const carriersOf = (P, self, pref) => trusses.filter((t) => t !== self && t.kind !== "jack" && t.kind !== "hip" && segDist(P, t.a, add(t.a, t.u, t.S)) < 0.03)
+    .sort((a, b) => (pref ? len(sub(a.apex, P)) - len(sub(b.apex, P)) : Math.abs(dot(a.u, self?.u ?? [0, 0])) - Math.abs(dot(b.u, self?.u ?? [0, 0]))))[0];
+  for (const t of [...trusses]) {
+    const B = add(t.a, t.u, t.S), wa = onWall(t.a), wb = onWall(B);
+    if (!wa && wb) { t.a = B; t.u = [-t.u[0], -t.u[1]]; t.ov = [t.ov[1], t.ov[0]]; }
+    const A2 = t.a, B2 = add(t.a, t.u, t.S);
+    if (!onWall(B2)) { const c = carriersOf(B2, t); if (c) t.carrier = { id: c.id, p: B2 }; else warnings.push(`ปลายโครงถัก ${t.id} ไม่มีที่รองรับ`); }
+    if (!onWall(A2)) { const c = carriersOf(A2, t); if (c) t.carrierA = { id: c.id, p: A2 }; else warnings.push(`ปลายโครงถัก ${t.id} ไม่มีที่รองรับ`); }
+  }
+  hips.forEach((hh, k) => {
+    const lo = hh.p[2] <= hh.q[2] ? hh.p : hh.q, hi = lo === hh.p ? hh.q : hh.p, P0 = [lo[0], lo[1]], P1 = [hi[0], hi[1]], D = sub(P1, P0), L = len(D), u = [D[0] / L, D[1] / L];
+    const iw = interval(W, add(P1, u, -1e-3), u); if (!iw) return;
+    const a = add(P1, u, iw[0] - 1e-3), S = len(sub(P1, a)), c = carriersOf(P1, null, true);
+    if (!c) warnings.push(`ยอดโครงถักตะเข้ H${k + 1} ไม่มีโครงถักรับ`);
+    trusses.push({ id: `H${k + 1}`, kind: "hip", a, u, S, ov: [len(sub(a, P0)), 0], trib: 0, carrier: c ? { id: c.id, p: P1 } : null, top: P1 });
+  });
+  const segs = trusses.map((t) => ({ a: t.a, b: t.kind === "hip" ? t.top : add(t.a, t.u, t.S), ref: t }));
+  W.forEach((A, k) => {
+    const B = W[(k + 1) % W.length], e = sub(B, A), Le = len(e), ue = [e[0] / Le, e[1] / Le];
+    let nIn = [-ue[1], ue[0]]; if (!pip(W, add(add(A, e, 0.5), nIn, 1e-3))) nIn = [ue[1], -ue[0]];
+    const onEdge = (P) => segDist(P, A, B) < 0.02;
+    if (trusses.some((t) => t.kind === "gable" && onEdge(t.a) && onEdge(add(t.a, t.u, t.S)))) return;
+    const xs = [...new Set(trusses.filter((t) => t.kind !== "hip").flatMap((t) => [t.a, add(t.a, t.u, t.S)]).filter(onEdge).map((P) => +dot(sub(P, A), ue).toFixed(4)))].sort((x, y) => x - y);
+    const groups = []; for (const x of xs) { const gq = groups[groups.length - 1]; if (gq && x - gq[1] <= 1.6 * s) gq[1] = x; else groups.push([x, x]); }
+    const pos = [];
+    if (!groups.length) { const n = Math.max(1, Math.ceil(Le / s - 1e-9)); for (let i = 1; i < n; i++) pos.push((Le * i) / n); }
+    else {
+      for (let x = groups[0][0] - s; x > 0.05; x -= s) pos.push(x);
+      for (let x = groups[groups.length - 1][1] + s; x < Le - 0.05; x += s) pos.push(x);
+      for (let i = 0; i + 1 < groups.length; i++) { const x0 = groups[i][1], x1 = groups[i + 1][0], n = Math.max(1, Math.ceil((x1 - x0) / s - 1e-9)); for (let j = 1; j < n; j++) pos.push(x0 + ((x1 - x0) * j) / n); }
+    }
+    pos.sort((x, y) => x - y).forEach((x, i) => {
+      const P = add(A, ue, x), hit = firstHit(add(P, nIn, 1e-3), nIn, segs);
+      if (!hit || !pip(W, add(P, nIn, hit.t / 2))) return;
+      trusses.push({ id: `J${k + 1}-${i + 1}`, kind: "jack", a: P, u: nIn, S: hit.t + 1e-3, ov: [ovAt(P, [-nIn[0], -nIn[1]]), 0], trib: 0, carrier: { id: hit.sg.ref.id, p: add(P, nIn, hit.t + 1e-3) }, wall: k });
+    });
+  });
+  for (const t of trusses) if (t.kind === "common" && trusses.some((x) => x.carrier?.id === t.id || x.carrierA?.id === t.id)) t.kind = "girder";
+  // loads by plan area: every point of the eave plan goes to the nearest truss line (eave tips included); total = eave area exactly
+  const Aeave = Math.abs(E.reduce((q, a, i) => { const c = E[(i + 1) % E.length]; return q + a[0] * c[1] - c[0] * a[1]; }, 0)) / 2;
+  const hs = Aeave > 400 ? 0.1 : 0.05, xs0 = E.map((p) => p[0]), ys0 = E.map((p) => p[1]), lines = trusses.map((t) => [add(t.a, t.u, -t.ov[0]), add(t.a, t.u, t.S + t.ov[1])]);
+  const cnt = new Array(trusses.length).fill(0); let tot = 0;
+  for (let x = Math.min(...xs0) + hs / 2; x < Math.max(...xs0); x += hs) for (let y = Math.min(...ys0) + hs / 2; y < Math.max(...ys0); y += hs) {
+    const P = [x, y]; if (!pip(E, P)) continue;
+    let bi = 0, bd = Infinity; for (let i = 0; i < lines.length; i++) { const dd = segDist(P, lines[i][0], lines[i][1]); if (dd < bd) { bd = dd; bi = i; } }
+    cnt[bi]++; tot++;
+  }
+  trusses.forEach((t, i) => { t.trib = tot ? (cnt[i] / tot) * Aeave / (t.S + t.ov[0] + t.ov[1]) : 0; });
+  return { trusses, s, Aeave, valley: true, warnings };
+}
+
 // one truss: geometry along its line (s from the wall support at 0 to S), profile y(s) = roof surface − H, Pratt webs (verticals at the
 // panel points, diagonals sloping down towards the peak), top chord continued to the eave overhang(s)
 export function trussGeo(g, t, panel = 1.2, pointSs = []) {
-  const prof = (x) => Math.max(0, surfaceZ(g, add(t.a, t.u, Math.min(Math.max(x, 1e-3), t.S - 1e-3))) - g.H);
+  const surf = (x) => Math.max(0, surfaceZ(g, add(t.a, t.u, Math.min(Math.max(x, 1e-3), t.S - 1e-3))) - g.H);
+  // commons of a valley roof: the two faces of their own ridge (a valley set may sit above)
+  const prof = t.prof === "common" ? (x) => Math.min(surf(x), g.tan * Math.max(0, Math.min(x, t.S - x))) : surf;
   const mono = t.kind === "jack" || t.kind === "hip";
   // peak: the highest point (commons: the ridge; mono: the high end)
   let peak = t.S; if (!mono) { let best = -1; for (let k = 0; k <= 200; k++) { const x = (t.S * k) / 200, y = prof(x); if (y > best + 1e-9) { best = y; peak = x; } } }
@@ -232,11 +365,20 @@ export function designTrussRoof(g, d, q, purlinSp) {
   const o = { ...DEFAULT_TRUSS_SYS, ...(d.trussSys ?? {}), grade: d.grade, E: d.E, q, braceTop: purlinSp, defl: d.trussDefl };
   const by = new Map(lay.trusses.map((t) => [t.id, t])), order = ["jack", "hip", "girder", "common", "gable"], bear = [], warnings = [];
   for (const t of lay.trusses) t.loads = [];
-  for (const kind of order) for (const t of lay.trusses.filter((x) => x.kind === kind)) {
+  let seq = order.flatMap((kind) => lay.trusses.filter((x) => x.kind === kind));
+  if (lay.valley) { // carried before carrier
+    const done = new Set(), out = [];
+    for (let guard = 0; out.length < seq.length && guard < seq.length + 2; guard++)
+      for (const t of seq) if (!done.has(t.id) && seq.every((x) => done.has(x.id) || x === t || (x.carrier?.id !== t.id && x.carrierA?.id !== t.id))) { done.add(t.id); out.push(t); }
+    for (const t of seq) if (!done.has(t.id)) { out.push(t); warnings.push(`${t.id}: ลำดับการรับน้ำหนักวนกัน`); }
+    seq = out; warnings.push(...(lay.warnings ?? []));
+  }
+  for (const t of seq) {
     t.r = designOne(g, t, o);
     if (t.r.error) { warnings.push(`${t.id}: ${t.r.error}`); continue; }
     const [R0, R1] = t.r.R;
-    bear.push({ p: t.a, P: R0, from: t.id });
+    if (t.carrierA && by.get(t.carrierA.id)) { const c = by.get(t.carrierA.id); c.loads.push({ s: Math.min(Math.max(dot(sub(t.carrierA.p, c.a), c.u), 0), c.S), P: R0, from: t.id }); }
+    else bear.push({ p: t.a, P: R0, from: t.id });
     const end = add(t.a, t.u, t.S);
     if (t.carrier && by.get(t.carrier.id)) {
       const c = by.get(t.carrier.id), sOn = dot(sub(t.carrier.p, c.a), c.u);

@@ -1079,3 +1079,10 @@ Roof3D trussesOf(dz) → Trusses drawn on the plate tops (also Frame3D whole bui
 bounds; RoofReport §4 = TrussRoofSection (layout, load, method, type table, per type elevation + TrussTable; "joints / screws / wind uplift not checked"). Test
 cli/trusssys-check.cjs (browser, dev server): 4 rect roofs — load down = q·eave area + steel (0.00 %), each truss ΣR = applied, bearings on walls, all pass, designRoof
 down = trusses + plates, DXF types. NOT done: valleys (L / T) and pyramids, wind uplift, joints.
+TRUSS SYSTEM WITH VALLEYS (2026-12-04, user screenshot of the "ยังไม่รองรับตะเข้ราง" notice): roofTrussSystem layoutValley — L / T / U plans (hip or gable).
+Ridges merged (collinear pieces of one level) and taken highest, then longest first; commons square to each ridge span ±(zr − H)/tanθ (own two faces,
+profile t.prof "common" = min(surface, two faces) → valley sets sit on top, not designed, their area carried below); a ridge's commons may not cross the
+strip already claimed by an earlier ridge (crossStrip, 1 cm) → the last one at the strip edge carries the ends of the other commons (promoted to girder);
+truss ends not on a wall → carrier (carrier / carrierA), hips → truss through their top, jacks on every wall outside the trusses standing on it, to the
+first truss; trib by plan area (0.05 m grid, nearest truss line, total = eave area). Design order = carried before carrier. trusssys-check + L hip,
+T hip, narrow-wing L, L gable: all pass, load down = roof + steel (0.00 %). Rect roofs unchanged (old path). Not done: pyramids, uplift, joints.

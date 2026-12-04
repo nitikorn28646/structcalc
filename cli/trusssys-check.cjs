@@ -1,7 +1,12 @@
 // Trussed roof (ระบบโครงถัก) layout + load path, in the browser (needs the dev server on :5180). node cli/trusssys-check.cjs
 const { chromium } = require("playwright"); const DBG = process.env.DBG;
 const rect = (w, h, edges) => ({ pts: [[0, 0], [w, 0], [w, h], [0, h]], edges, slope: 30, overhang: 1.0, H: 3, frame: { rafterSp: 1, purlinSp: 1, maxSpan: 2.5, postSp: 2.5 }, columns: [], plates: [], innerPlates: [] });
-const cases = [["hip 10×6", rect(10, 6)], ["gable 10×6", rect(10, 6, [{ t: "hip" }, { t: "gable" }, { t: "hip" }, { t: "gable" }])], ["hip 12×8 tile", { ...rect(12, 8), design: { roofing: "cpac" } }], ["hip+gable 9×7", rect(9, 7, [{ t: "hip" }, { t: "gable" }, { t: "hip" }, { t: "hip" }])]];
+const cases = [["hip 10×6", rect(10, 6)], ["gable 10×6", rect(10, 6, [{ t: "hip" }, { t: "gable" }, { t: "hip" }, { t: "gable" }])], ["hip 12×8 tile", { ...rect(12, 8), design: { roofing: "cpac" } }], ["hip+gable 9×7", rect(9, 7, [{ t: "hip" }, { t: "gable" }, { t: "hip" }, { t: "hip" }])],
+  // roofs with valleys (L / T / narrow wing / L gable)
+  ["L hip", { ...rect(1, 1), pts: [[0, 0], [10, 0], [10, 12], [4, 12], [4, 6], [0, 6]] }],
+  ["T hip", { ...rect(1, 1), pts: [[0, 0], [14, 0], [14, 6], [9, 6], [9, 12], [5, 12], [5, 6], [0, 6]] }],
+  ["L narrow wing", { ...rect(1, 1), pts: [[0, 0], [12, 0], [12, 7], [9, 7], [9, 12], [5, 12], [5, 7], [0, 7]] }],
+  ["L gable", { ...rect(1, 1), pts: [[0, 0], [10, 0], [10, 12], [4, 12], [4, 6], [0, 6]], edges: [{ t: "hip" }, { t: "hip" }, { t: "gable" }, { t: "hip" }, { t: "hip" }, { t: "gable" }] }]];
 let fail = 0; const ok = (c, m) => { if (!c) { fail++; console.log("FAIL", m); } };
 (async () => { const b = await chromium.launch(), p = await b.newPage(); if (DBG) p.on("console", (m) => console.log(m.text())); await p.goto("http://localhost:5180/"); await p.waitForTimeout(2500);
   const out = await p.evaluate(async (cases) => {
