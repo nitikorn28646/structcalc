@@ -27,17 +27,20 @@ export function jointPier(res, k, p, alongX, col) {
 }
 const colLabel = (name, w) => `${name ? `เสา${name.startsWith("ตอม่อ") ? "" : " "}${name}`.replace(/^เสาตอม่อ/, "ตอม่อ") : "เสา"} ${cm(w)} ซม.`;
 // column under the joint: faces from each beam soffit (bL left, bR right) down to yLo; a pier of another width starts at the lowest soffit
-function lowerColumn(P, r, c, yLo, bL, bR) {
+function lowerColumn(P, r, c, yLo, bL, bR, mat = {}) {
   const u = r.pier?.along, diff = u && Math.abs(u - c) > 0.005, x0 = diff ? (c - u) / 2 : 0, x1 = diff ? x0 + u : c, yS = Math.min(bL, bR);
   const poly = (pts, layer = "C-CONC") => P.push({ t: "poly", pts, layer, closed: false, fill: null });
   const line = (xa, ya, xb, yb, layer, dash = false) => P.push({ t: "line", x1: xa, y1: ya, x2: xb, y2: yb, layer, dash });
   if (diff) { poly([[0, bL], [0, yS], [x0, yS], [x0, yLo]]); poly([[c, bR], [c, yS], [x1, yS], [x1, yLo]]); }
   else { poly([[0, yLo], [0, bL]]); poly([[c, yLo], [c, bR]]); }
   poly([[x0 - 0.02, yLo], [x0 + (x1 - x0) * 0.4, yLo], [x0 + (x1 - x0) * 0.5, yLo + 0.03], [x0 + (x1 - x0) * 0.55, yLo - 0.03], [x0 + (x1 - x0) * 0.65, yLo], [x1 + 0.02, yLo]]);
-  if (diff) { // pier ties + bars (bars end in a 90° hook under the joint; the column bars above start inside the pier)
+  if (diff) { // pier ties; the main bars run on up into the column above (user 2026-12-04: "เหล็กไม่สิ้นสุดแค่ท้องคาน"): at the pier cover
+    // (coverPier 7.5) in the pier, at the column cover above, cranked 1:6 below the lowest soffit when the two lines differ (ACI 318-11 7.8.1)
     for (let y = yS - 0.1; y > yLo + 0.04; y -= 0.15) line(x0 + 0.025, y, x1 - 0.025, y, "C-STIRRUP", true);
-    const yt = yS - 0.04; line(x0 + 0.04, yLo + 0.02, x0 + 0.04, yt, "C-STIRRUP"); line(x0 + 0.04, yt, x0 + 0.12, yt, "C-STIRRUP");
-    line(x1 - 0.04, yLo + 0.02, x1 - 0.04, yt, "C-STIRRUP"); line(x1 - 0.04, yt, x1 - 0.12, yt, "C-STIRRUP");
+    const dt = 0.006, db = 0.016, cp = (mat.coverPier ?? 7.5) / 100, cc = (mat.coverCol ?? mat.cover ?? 3) / 100;
+    for (const sg of [1, -1]) { const xp = sg > 0 ? x0 + cp + dt + db / 2 : x1 - cp - dt - db / 2, xc = sg > 0 ? cc + dt + db / 2 : c - cc - dt - db / 2, off = Math.abs(xp - xc);
+      if (off < 0.01) line(xc, yLo + 0.02, xc, 0.45 - 0.02, "C-STIRRUP");
+      else { const yk = yS - 6 * off; P.push({ t: "poly", pts: [[xp, yLo + 0.02], [xp, yk], [xc, yS], [xc, 0.45 - 0.02]], layer: "C-STIRRUP", closed: false, fill: null }); } }
   }
   return { x0, x1, diff, yS };
 }
@@ -105,7 +108,7 @@ export function jointDetailModel(r, mat = {}, o = {}) {
   const dbH = (BARS[r.hiBar?.bar]?.d ?? 1.2) / 100, dbL = (BARS[r.loBar?.bar]?.d ?? 1.2) / 100, botH = -h1, botL = -dz - h2, same = Math.abs(botH - botL) < 0.005;
   const yLo = Math.min(botH, botL) - 0.45, yHi = 0.45;
   // concrete: column (broken top / bottom), higher beam left, lower beam right, slabs
-  const LC = lowerColumn(P, r, c, yLo, botH, botL);
+  const LC = lowerColumn(P, r, c, yLo, botH, botL, mat);
   poly([[0, 0], [0, yHi]]); poly([[c, -dz], [c, yHi]]);
   for (const y of [yHi]) poly([[-0.02, y], [c * 0.4, y], [c * 0.5, y + 0.03], [c * 0.55, y - 0.03], [c * 0.65, y], [c + 0.02, y]]);
   poly([[-Lb, 0], [0, 0]]); poly([[-Lb, botH], [0, botH]]); poly([[c, -dz], [c + Lb, -dz]]); poly([[c, botL], [c + Lb, botL]]);
@@ -117,7 +120,7 @@ export function jointDetailModel(r, mat = {}, o = {}) {
     const tz = r.hook?.ties ? Math.max(12 * dbH, 0.1) + 2 * dbH : 0, s3 = Math.max(3 * dbH, 0.03), z0 = -cv - dbH, z1 = z0 - tz; // zone z1…z0
     for (let y = Math.min(botH, botL) + (LC.diff ? 0.05 : -0.1); y < yHi - 0.05; y += 0.15) if (!tz || y > z0 + 0.03 || y < z1 - 0.03) line(0.025, y, c - 0.025, y, "C-STIRRUP", true);
     if (tz) for (let y = z0; y >= z1 - 1e-9; y -= s3) line(0.025, y, c - 0.025, y, "C-STIRRUP", true); }
-  for (const x of [0.04, c - 0.04]) line(x, LC.diff ? LC.yS - 0.35 : yLo + 0.02, x, yHi - 0.02, "C-STIRRUP");
+  if (!LC.diff) for (const x of [0.04, c - 0.04]) line(x, yLo + 0.02, x, yHi - 0.02, "C-STIRRUP"); // with a pier: one bar pier → column (lowerColumn)
   // bars
   const ldh = Math.max((r.hook?.ldh ?? 15) / 100, 0.15), xh = Math.min(ldh, c - 0.05), tail = Math.max(12 * dbH, 0.1);
   bar([[-Lb + 0.05, -cv], [xh, -cv], [xh, -cv - tail]], dbH, "C-BAR");
@@ -210,7 +213,7 @@ export function depthDetailModel(r, mat = {}, o = {}) {
   const dbD = (BARS[r.deepBar?.bar]?.d ?? 1.2) / 100, dbS = (BARS[r.shBar?.bar]?.d ?? 1.2) / 100, dbT = (BARS[barOf(r.deep, ["top"])?.bar]?.d ?? 1.2) / 100;
   const yLo = -hD - 0.62, yHi = 0.45;
   // concrete: column (broken), deep beam left, shallow beam right
-  const LC = lowerColumn(P, r, c, yLo, -hD, -hS);
+  const LC = lowerColumn(P, r, c, yLo, -hD, -hS, mat);
   poly([[0, 0], [0, yHi]]); poly([[c, 0], [c, yHi]]);
   for (const y of [yHi]) poly([[-0.02, y], [c * 0.4, y], [c * 0.5, y + 0.03], [c * 0.55, y - 0.03], [c * 0.65, y], [c + 0.02, y]]);
   poly([[-Lb, 0], [c + Lb, 0]]); poly([[-Lb, -hD], [0, -hD]]); poly([[c, -hS], [c + Lb, -hS]]);
@@ -218,7 +221,7 @@ export function depthDetailModel(r, mat = {}, o = {}) {
   for (let x = -0.05; x > -Lb + 0.05; x -= 0.15) line(x, -hD + cv - 0.01, x, -cv + 0.01, "C-STIRRUP");
   for (let x = c + 0.05; x < c + Lb - 0.05; x += 0.15) line(x, -hS + cv - 0.01, x, -cv + 0.01, "C-STIRRUP");
   for (let y = -hD + (LC.diff ? 0.05 : -0.1); y < yHi - 0.05; y += 0.15) line(0.025, y, c - 0.025, y, "C-STIRRUP", true);
-  for (const x of [0.04, c - 0.04]) line(x, LC.diff ? LC.yS - 0.35 : yLo + 0.02, x, yHi - 0.02, "C-STIRRUP");
+  if (!LC.diff) for (const x of [0.04, c - 0.04]) line(x, yLo + 0.02, x, yHi - 0.02, "C-STIRRUP"); // with a pier: one bar pier → column (lowerColumn)
   // bars: top continuous; deep bottom hooked up at the far face; shallow bottom straight through into the deep beam ≥ ld
   bar([[-Lb + 0.05, -cv], [c + Lb - 0.05, -cv]], dbT, "C-BAR");
   const ldh = Math.max((r.hook?.ldh ?? 15) / 100, 0.15), xh = Math.min(ldh, c - 0.05), tail = Math.max(12 * dbD, 0.1);

@@ -1103,3 +1103,6 @@ column of floor k + 1 else floor k; row.pier = the column below (jointPier) draw
 ties, bars hooked under the joint, column bars start 0.35 m down in the pier), dims "ตอม่อ 30 ซม." below / "20" + "เสา ชั้น 1 20 ซม." above.
 frame.js colSize (→ floor.js hookFit) = the column above when floor k + 1 has a column at p. User's file: still 65/65 beams, 4 step joints pass,
 but 3 of them now cannot hook in the 20 cm column → bars added through the joint (2-DB16 / 3-DB16). Yasothon regress identical.
+2026-12-04 (user: "เหล็กไม่สิ้นสุดแค่ท้องคาน ยาวขึ้นไปเสาชั้น 1 · ตอม่อ covering 7.5 เสาชั้น 1 2.5"): joint details with a pier — the pier main bars run
+on up through the joint into the column above (one bar): at mat.coverPier in the pier, at mat.coverCol ?? cover above, cranked 1:6 under the lowest
+soffit only when the two lines differ by ≥ 1 cm (30 / 7.5 vs 20 / 2.5 → the same line, straight). Drawing only.
