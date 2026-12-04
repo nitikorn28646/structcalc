@@ -1106,3 +1106,5 @@ but 3 of them now cannot hook in the 20 cm column → bars added through the joi
 2026-12-04 (user: "เหล็กไม่สิ้นสุดแค่ท้องคาน ยาวขึ้นไปเสาชั้น 1 · ตอม่อ covering 7.5 เสาชั้น 1 2.5"): joint details with a pier — the pier main bars run
 on up through the joint into the column above (one bar): at mat.coverPier in the pier, at mat.coverCol ?? cover above, cranked 1:6 under the lowest
 soffit only when the two lines differ by ≥ 1 cm (30 / 7.5 vs 20 / 2.5 → the same line, straight). Drawing only.
+2026-12-04 (user "เหล็กปลอกขนาดต้องกลับตามระยะ covering ด้วย"): joint details draw ties at the cover — pier ties at coverPier, joint / column ties and
+bars (no pier) at coverCol ?? cover (were a fixed 2.5 cm in from the face). Drawing only.
