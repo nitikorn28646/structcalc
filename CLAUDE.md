@@ -1098,3 +1098,8 @@ sup / mid keys differ, so beamSections never merged them. User's B8 / B9 → one
 2026-12-04 (user: "ตอม่อ 30 แต่เสาชั้น 1 20"): step / depth joint details draw the column ABOVE the beam (floor k + 1, levelDetail jointColUp → row.up)
 at its own width, centred on the column below, from the beam top up (own ties, bars from the joint bottom; the column below stops under the
 beam top); dim number on the column + "เสา ชั้น 1 20 ซม." beside it; groups keyed by the upper width too. Hooks still sized on the column below.
+2026-12-04 (user: "ปกติตอม่อจะมาสิ้นสุดที่ท้องคานตัวต่ำสุด"): the joint belongs to the column ABOVE when there is one — levelDetail jointCol =
+column of floor k + 1 else floor k; row.pier = the column below (jointPier) drawn at its own width under the LOWEST beam soffit (lowerColumn: pier
+ties, bars hooked under the joint, column bars start 0.35 m down in the pier), dims "ตอม่อ 30 ซม." below / "20" + "เสา ชั้น 1 20 ซม." above.
+frame.js colSize (→ floor.js hookFit) = the column above when floor k + 1 has a column at p. User's file: still 65/65 beams, 4 step joints pass,
+but 3 of them now cannot hook in the 20 cm column → bars added through the joint (2-DB16 / 3-DB16). Yasothon regress identical.

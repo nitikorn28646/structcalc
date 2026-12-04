@@ -304,7 +304,10 @@ function gravity(frame, minTypes) {
     // columns of the floor above with no column right under them stand on this floor's beams
     const extra = above.filter((c) => !fl.columns.some((q) => near(q, c.p))).map((c) => ({ p: c.p, P: c.Pbot, from: `เสา ${c.stack} (${floors[k + 1].name})` }));
     // column size under a point of this floor (step joints: can the beam bars be hooked in it?) — the picked type, else the first (as the self weight)
-    const colSize = (p) => { const t = colTypes[frame.colPick?.[stackKey(p)] ?? 0] ?? colTypes[0], lv = t?.levels?.[Math.min(k, (t?.levels?.length ?? 1) - 1)]; return lv ? { Bx: lv.Bx / 100, By: lv.By / 100 } : null; }; // the column below the beam (joint hooks turn down into it)
+    // joint size = the column ABOVE the beam when there is one (user 2026-12-04: "ตอม่อสิ้นสุดที่ท้องคานตัวต่ำสุด" — the pier stops at the lowest
+    // beam soffit, the joint belongs to the column above); else the column below
+    const colSize = (p) => { const t = colTypes[frame.colPick?.[stackKey(p)] ?? 0] ?? colTypes[0], up = (frame.floors[k + 1]?.columns ?? []).some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < 0.01);
+      const lv = t?.levels?.[Math.min(up ? k + 1 : k, (t?.levels?.length ?? 1) - 1)]; return lv ? { Bx: lv.Bx / 100, By: lv.By / 100 } : null; };
     an[k] = analyzeFloor(fl, beamTypes, mat, extra, frame.wallTypes ?? DEFAULT_WALL_TYPES, downLines, minTypes?.[k], colSize);
     downLines = an[k].down;
     // where the bottom of each stair of the floor above ended up (an[k + 1].stairs[si].foot): beam / panel / ground / none — the worst piece
