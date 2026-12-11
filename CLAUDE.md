@@ -1108,3 +1108,4 @@ on up through the joint into the column above (one bar): at mat.coverPier in the
 soffit only when the two lines differ by ≥ 1 cm (30 / 7.5 vs 20 / 2.5 → the same line, straight). Drawing only.
 2026-12-04 (user "เหล็กปลอกขนาดต้องกลับตามระยะ covering ด้วย"): joint details draw ties at the cover — pier ties at coverPier, joint / column ties and
 bars (no pier) at coverCol ?? cover (were a fixed 2.5 cm in from the face). Drawing only.
+2026-12-11 (user screenshots "ตอม่อใต้คานผิด"): joint details with a pier wider than the column — the pier faces run straight up to each beam soffit and the soffit lines stop at the pier face (was: notch along the column face under the shallower beam). levelDetail lowerColumn; drawing only.

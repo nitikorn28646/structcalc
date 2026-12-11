@@ -31,7 +31,7 @@ function lowerColumn(P, r, c, yLo, bL, bR, mat = {}) {
   const u = r.pier?.along, diff = u && Math.abs(u - c) > 0.005, x0 = diff ? (c - u) / 2 : 0, x1 = diff ? x0 + u : c, yS = Math.min(bL, bR);
   const poly = (pts, layer = "C-CONC") => P.push({ t: "poly", pts, layer, closed: false, fill: null });
   const line = (xa, ya, xb, yb, layer, dash = false) => P.push({ t: "line", x1: xa, y1: ya, x2: xb, y2: yb, layer, dash });
-  if (diff) { poly([[0, bL], [0, yS], [x0, yS], [x0, yLo]]); poly([[c, bR], [c, yS], [x1, yS], [x1, yLo]]); }
+  if (diff) { poly([[x0, bL], [x0, yLo]]); poly([[x1, bR], [x1, yLo]]); } // pier faces straight up to each beam soffit (user 2026-12-11: no notch)
   else { poly([[0, yLo], [0, bL]]); poly([[c, yLo], [c, bR]]); }
   poly([[x0 - 0.02, yLo], [x0 + (x1 - x0) * 0.4, yLo], [x0 + (x1 - x0) * 0.5, yLo + 0.03], [x0 + (x1 - x0) * 0.55, yLo - 0.03], [x0 + (x1 - x0) * 0.65, yLo], [x1 + 0.02, yLo]]);
   if (diff) { // pier ties; the main bars run on up into the column above (user 2026-12-04: "เหล็กไม่สิ้นสุดแค่ท้องคาน"): at the pier cover
@@ -111,7 +111,7 @@ export function jointDetailModel(r, mat = {}, o = {}) {
   const LC = lowerColumn(P, r, c, yLo, botH, botL, mat), tc = (mat.coverCol ?? mat.cover ?? 3) / 100 + 0.003; // ties / bars follow the column cover
   poly([[0, 0], [0, yHi]]); poly([[c, -dz], [c, yHi]]);
   for (const y of [yHi]) poly([[-0.02, y], [c * 0.4, y], [c * 0.5, y + 0.03], [c * 0.55, y - 0.03], [c * 0.65, y], [c + 0.02, y]]);
-  poly([[-Lb, 0], [0, 0]]); poly([[-Lb, botH], [0, botH]]); poly([[c, -dz], [c + Lb, -dz]]); poly([[c, botL], [c + Lb, botL]]);
+  poly([[-Lb, 0], [0, 0]]); poly([[-Lb, botH], [LC.x0, botH]]); poly([[c, -dz], [c + Lb, -dz]]); poly([[LC.x1, botL], [c + Lb, botL]]);
   for (const [x, y0, y1] of [[-Lb, botH, 0.0], [c + Lb, botL, -dz]]) poly([[x, y0 - 0.03], [x, (y0 + y1) / 2 - 0.02], [x + 0.025, (y0 + y1) / 2], [x - 0.025, (y0 + y1) / 2 + 0.02], [x, y1 + 0.03]]);
   // stirrups / column ties
   for (let x = -0.05; x > -Lb + 0.05; x -= 0.15) line(x, botH + cv - 0.01, x, -cv + 0.01, "C-STIRRUP");
@@ -216,7 +216,7 @@ export function depthDetailModel(r, mat = {}, o = {}) {
   const LC = lowerColumn(P, r, c, yLo, -hD, -hS, mat), tc = (mat.coverCol ?? mat.cover ?? 3) / 100 + 0.003;
   poly([[0, 0], [0, yHi]]); poly([[c, 0], [c, yHi]]);
   for (const y of [yHi]) poly([[-0.02, y], [c * 0.4, y], [c * 0.5, y + 0.03], [c * 0.55, y - 0.03], [c * 0.65, y], [c + 0.02, y]]);
-  poly([[-Lb, 0], [c + Lb, 0]]); poly([[-Lb, -hD], [0, -hD]]); poly([[c, -hS], [c + Lb, -hS]]);
+  poly([[-Lb, 0], [c + Lb, 0]]); poly([[-Lb, -hD], [LC.x0, -hD]]); poly([[LC.x1, -hS], [c + Lb, -hS]]);
   for (const [x, y0] of [[-Lb, -hD], [c + Lb, -hS]]) poly([[x, y0 - 0.03], [x, y0 / 2 - 0.02], [x + 0.025, y0 / 2], [x - 0.025, y0 / 2 + 0.02], [x, 0.03]]);
   for (let x = -0.05; x > -Lb + 0.05; x -= 0.15) line(x, -hD + cv - 0.01, x, -cv + 0.01, "C-STIRRUP");
   for (let x = c + 0.05; x < c + Lb - 0.05; x += 0.15) line(x, -hS + cv - 0.01, x, -cv + 0.01, "C-STIRRUP");
