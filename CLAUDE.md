@@ -1138,3 +1138,8 @@ different → cut): Yasothon 104/104, user 147/147. E2E new house base 102.1 →
 (`ridge-i-j`, `support-i-j`). Uplifted end (short span next to a long one) → warning; postLoad / post Pmax use max(0, end reaction), continuous posts =
 sum of the end reactions. Design table shows "· ต่อเนื่อง S3/1–S3/3 | ช่วงเดี่ยว"; report §5 text + M formula + table header "การคิด" (column was missing).
 platejoint-check check 8 (ΣR = wL, one section, all cut = wL²/8): Yasothon 160/160, user 170/170. Yasothon regress identical, E2E 47/47.
+AUDIT 2026-12-14 (today's plate / S / R changes): independent numpy FE per run (Yasothon 1226/1226, user file 1044/1044, variant with uplift + fixed split
+1052/1053); report text / tables no NaN. Fixes: S / R joints on the อะเส plan drawn as ◆ with the letter (were the same ● as wall-plate joints, lines not drawn
+there) + legend + tooltip names สะพาน / อกไก่; roof report now prints the roof warnings (uplift of S / R ends, loose ดั้ง …) as a note at the end of the
+schedule section (were only on screen). Known, kept (conservative): post loads use max(0, end reaction) → with uplift the load sent down exceeds the roof
+total by the uplift (variant: +1,061 kg); the uplift itself is warned.

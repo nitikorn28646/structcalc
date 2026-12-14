@@ -230,9 +230,12 @@ export function PlatePlan({ g, plates, posts = [], loose = [], columns, hover, s
         const x = j.p[0], y = Y(j.p[1]), r = sc * 0.75, c = j.cont ? "#0e9384" : "#f79009";
         return (
           <g key={j.key} className="cursor-pointer" onPointerDown={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); onJoint?.(j); }}>
-            <title>{`จุดต่อ${j.kind === "B" ? "อะเสใน" : "อะเส"} ${j.tags?.join(" / ") ?? ""} — ${j.cont ? "ต่อเนื่อง (เหล็กต่อเต็มหน้าตัดผ่านหัวเสา)" : "ตัดต่อ (คิดช่วงเดี่ยว)"}${j.set ? " · กำหนดเอง" : ""} · คลิกเพื่อสลับ`}</title>
+            <title>{`จุดต่อ${{ B: "อะเสใน", S: "สะพานรับจันทัน (บนตุ๊กตา)", R: "อกไก่ (บนดั้ง)" }[j.kind] ?? "อะเส"} ${j.tags?.join(" / ") ?? ""} — ${j.cont ? (j.kind === "S" || j.kind === "R" ? "ต่อเนื่อง (เหล็กต่อเนื่องข้ามหัวดั้ง/ตุ๊กตา)" : "ต่อเนื่อง (เหล็กต่อเต็มหน้าตัดผ่านหัวเสา)") : "ตัดต่อ (คิดช่วงเดี่ยว)"}${j.set ? " · กำหนดเอง" : ""} · คลิกเพื่อสลับ`}</title>
             <circle cx={x} cy={y} r={r * 1.35} fill="transparent" />
-            {j.cont ? <circle cx={x} cy={y} r={r * 0.7} fill={c} stroke={dark ? "#0f1222" : "#fff"} strokeWidth={sc * 0.12} />
+            {(j.kind === "S" || j.kind === "R") ? (<g>
+              <path d={`M${x} ${y - r}L${x + r} ${y}L${x} ${y + r}L${x - r} ${y}Z`} fill={j.cont ? c : dark ? "#0f1222" : "#fff"} stroke={c} strokeWidth={sc * 0.12} strokeDasharray={j.cont ? undefined : `${sc * 0.2} ${sc * 0.12}`} />
+              <text x={x} y={y + r * 0.35} fontSize={r} textAnchor="middle" fontWeight="700" fill={j.cont ? "#fff" : c} style={{ pointerEvents: "none" }}>{j.kind}</text>
+            </g>) : j.cont ? <circle cx={x} cy={y} r={r * 0.7} fill={c} stroke={dark ? "#0f1222" : "#fff"} strokeWidth={sc * 0.12} />
               : <g stroke={c} strokeWidth={sc * 0.22} fill="none"><circle cx={x} cy={y} r={r * 0.9} fill={dark ? "#0f1222" : "#fff"} strokeWidth={sc * 0.1} /><path d={`M${x - r * 0.35} ${y - r * 0.55}V${y + r * 0.55}M${x + r * 0.35} ${y - r * 0.55}V${y + r * 0.55}`} /></g>}
             {j.set && <circle cx={x + r * 0.8} cy={y - r * 0.8} r={sc * 0.18} fill="#7a5af8" />}
           </g>

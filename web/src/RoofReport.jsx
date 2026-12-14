@@ -296,6 +296,10 @@ export function RoofReport({ roof, project , bare = false, nb = null, mark = () 
               <tr className="font-semibold"><td className="py-1" colSpan={4}>รวม</td><td className="tabular-nums">{fmt(dz.weight, 1)}</td><td /></tr>
             </tbody>
           </table>
+          {[...(g.warnings ?? []), ...(dz.warnings ?? [])].length > 0 && (
+            <Note>ข้อควรระวังจากการคำนวณหลังคา (แสดงในโปรแกรมเช่นกัน):{" "}
+              {[...new Set([...(g.warnings ?? []), ...(dz.warnings ?? [])])].map((w, i) => <span key={i} className="block">• {w}</span>)}</Note>
+          )}
           <Note>น้ำหนักจากชิ้นส่วนเดี่ยว/คู่ตามที่ระบุ · {dz.trussRoof ? `โครงถัก ${dz.trussRoof.trusses.length} ตัว` : `จำนวนจันทัน ${fr.rafters.length} ตัว`} · ดั้ง {fr.posts.filter((p) => p.kind === "ดั้ง").length} ต้น · ตุ๊กตา {fr.posts.filter((p) => p.kind === "ตุ๊กตา").length} ต้น</Note>
         </Sec>
       </Doc>
