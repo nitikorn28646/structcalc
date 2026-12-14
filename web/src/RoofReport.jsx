@@ -203,16 +203,16 @@ export function RoofReport({ roof, project , bare = false, nb = null, mark = () 
         </Sec>
 
         <Sec n={sn(5)} chapter={!bare} th="ตะเข้ อกไก่ และสะพานรับจันทัน" en="Hips, ridge & rafter supports"
-          intro="ชิ้นส่วนเหล่านี้รับแรงปฏิกิริยาจากจันทันเป็นน้ำหนักแผ่ต่อเมตร ตะเข้คิดเป็นคานมีปลายยื่น ส่วนอกไก่ สะพาน และอะเส คิดเป็นคานช่วงเดี่ยว wL²/8 ระหว่างดั้ง/ตุ๊กตา/เสา">
+          intro="ชิ้นส่วนเหล่านี้รับแรงปฏิกิริยาจากจันทันเป็นน้ำหนักแผ่ต่อเมตร ตะเข้คิดเป็นคานมีปลายยื่น อกไก่และสะพานคิดเป็นคานต่อเนื่องข้ามดั้ง/ตุ๊กตา (เหล็กขนาดเดียวทั้งแนว) ยกเว้นจุดต่อที่ตั้งเป็นตัดต่อหรือแนวที่มีช่วงเดียว ซึ่งคิดเป็นช่วงเดี่ยว wL²/8">
           {dz.rows.filter((x) => ["hip", "valley", "ridge", "support"].includes(x.key)).map((x) => (
             <div key={`${x.part ?? 0}-${x.key}`} className="mb-2">
               <Sub>{x.label} — ช่วง {fmt(x.span)} ม.</Sub>
               <Item th="น้ำหนักแผ่ (รวมน้ำหนักตัวเอง)" f="w" v={fmt(x.r.w)} u="กก./ม." />
-              <Item th="โมเมนต์สูงสุด" f={x.key === "hip" || x.key === "valley" ? "max(Mช่วง, Mยื่น)" : "M = wL²/8"} v={fmt(x.r.Mx)} u="กก.-ม." />
+              <Item th="โมเมนต์สูงสุด" f={x.key === "hip" || x.key === "valley" ? "max(Mช่วง, Mยื่น)" : x.r?.cont ? "คานต่อเนื่องข้ามดั้ง/ตุ๊กตา: max(M+, M−)" : "M = wL²/8"} v={fmt(x.r.Mx)} u="กก.-ม." />
               <Bending x={x} />
               {x.members.length > 1 && (
                 <table className="mt-1 w-full border-collapse text-[9pt]">
-                  <thead><tr className="border-b border-gray-300 text-left">{["ช่วง", "ยาว (ม.)", "หน้าตัด", "M (กก.-ม.)", "fb/Fb", "Δ/Δall", "ผล"].map((h) => <th key={h} className="py-0.5 pr-2 font-semibold">{h}</th>)}</tr></thead>
+                  <thead><tr className="border-b border-gray-300 text-left">{["ช่วง", "ยาว (ม.)", "การคิด", "หน้าตัด", "M (กก.-ม.)", "fb/Fb", "Δ/Δall", "ผล"].map((h) => <th key={h} className="py-0.5 pr-2 font-semibold">{h}</th>)}</tr></thead>
                   <tbody>{x.members.map((m) => (
                     <tr key={m.id} className="border-b border-gray-100">
                       <td className="py-0.5 pr-2">{m.label}</td><td className="pr-2 tabular-nums">{fmt(m.span, 2)}</td><td className="pr-2">{calcText(m)}</td><td className="pr-2">{secText(m)}</td>

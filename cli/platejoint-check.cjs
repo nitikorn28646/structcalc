@@ -32,14 +32,15 @@ const { chromium } = require("playwright"); const fs = require("fs"); const path
     const run = (d) => { const r = m.runRoof({ ...roof, design: { ...roof.design, ...d } }, sk); const pl = r.dz.members.filter((x) => x.group === "plate");
       return { pl: pl.map((x) => ({ id: x.id, tag: x.tag, sec: x.r.section.name, count: x.count, Mx: x.r.Mx, d: x.r.d, Rl: x.r.Rl, Rr: x.r.Rr, cont: !!x.r.cont, run: x.run, chain: x.chainKeys,
         P: (x.loads ?? []).filter((l) => l.P > 0).reduce((a, l) => a + l.P, 0), sw: x.r.section.w * x.count * (x.span ?? x.len), inner: !!x.inner, truss: !!x.truss, cant: !!x.r.cant })),
-        cons: consistent(r.dz.members.filter((x) => x.group === "plate")),
+        cons: consistent(r.dz.members.filter((x) => x.group === "plate" || x.group === "support" || x.group === "ridge")),
+        sr: r.dz.members.filter((x) => x.group === "support" || x.group === "ridge").map((x) => ({ id: x.id, tag: x.label, cont: !!x.r.cont, Mx: x.r.Mx, w: x.r.w, L: x.span ?? x.len, Rl: x.r.Rl ?? x.r.R, Rr: x.r.Rr ?? x.r.R, sec: x.r.section.name, run: x.run })),
         bear: [...r.dz.members.flatMap((q) => q.bear ?? []), ...(r.dz.bearLoose ?? []), ...(r.dz.bearDirect ?? [])].reduce((a, x) => a + (x.P ?? 0), 0), joints: r.dz.plateJoints ?? [] }; };
     const base0 = run({}), r0 = base0.pl.find((x) => !x.inner && x.run && x.run.n > 1 && x.run.j === 0), r1 = r0 && base0.pl.find((x) => !x.inner && x.run && x.run.tags.join() === r0.run.tags.join() && x.run.j === 1);
     const fix = r1 ? run((roof.design?.plateTypes ?? []).length > 1 ? { memberType: { ...(roof.design.memberType ?? {}), [r0.id]: 0, [r1.id]: 1 } } : { memberPick: { [r0.id]: "C:150x50x20x2.3", [r1.id]: "C:100x50x20x2.3" } }) : null;
     const base = base0, keysA = base.joints.filter((j) => j.kind === "A").map((j) => j.key), keysB = base.joints.filter((j) => j.kind === "B").map((j) => j.key);
     const all = (ks, v) => Object.fromEntries(ks.map((k) => [k, v]));
     return { base, keysA, keysB, cutA: run({ plateJoint: all(keysA, "cut") }), span: run({ plateSupport: "span" }), spanCont: run({ plateSupport: "span", plateJoint: all(keysA, "cont") }),
-      bCont: run({ plateJoint: all(keysB, "cont") }), fix, fixIds: r1 ? [r0.id, r1.id] : null };
+      bCont: run({ plateJoint: all(keysB, "cont") }), srCut: run({ plateJoint: all(base.joints.filter((j) => j.kind === "S" || j.kind === "R").map((j) => j.key), "cut") }), fix, fixIds: r1 ? [r0.id, r1.id] : null };
   }, roof);
   await b.close();
   let n = 0, bad = 0; const ok = (c, msg) => { n++; if (!c) { bad++; console.log("FAIL", msg); } };
@@ -57,6 +58,12 @@ const { chromium } = require("playwright"); const fs = require("fs"); const path
     if (c.err) { ok(false, `${k} ${c.k}: ${c.err}`); continue; }
     const tol = (a, b) => Math.abs(a - b) <= Math.max(1, 0.01 * Math.abs(b));
     ok(tol(c.pMp, c.Mp) && tol(c.pMn, c.Mn) && tol(c.pRl, c.Rl) && tol(c.pRr, c.Rr), `${k} ${c.tag} (${c.k}) one solve with the final sections: M+ ${c.pMp.toFixed(1)}/${c.Mp.toFixed(1)} M− ${c.pMn.toFixed(1)}/${c.Mn.toFixed(1)} R ${c.pRl.toFixed(1)}/${c.Rl.toFixed(1)} ${c.pRr.toFixed(1)}/${c.Rr.toFixed(1)}`); }
+  // 8 สะพาน / อกไก่ over their posts: continuous runs carry w·L in their reactions; every joint cut = simple spans wL²/8 (the old design)
+  { const runs = new Map(); out.base.sr.filter((x) => x.run).forEach((x) => { const t = x.run.tags.join("-"); runs.set(t, [...(runs.get(t) ?? []), x]); });
+    for (const [t, ms] of runs) { const R = ms.reduce((a, x) => a + x.Rl + x.Rr, 0), W = ms.reduce((a, x) => a + x.w * x.L, 0); ok(Math.abs(R - W) < 0.5, `S/R run ${t}: ΣR ${R.toFixed(1)} = wL ${W.toFixed(1)}`);
+      ok(new Set(ms.map((x) => x.sec)).size === 1, `S/R run ${t}: one section`); }
+    ok(out.srCut.sr.every((x) => !x.cont && Math.abs(x.Mx - x.w * x.L ** 2 / 8) < 1e-6), "S/R all joints cut = simple spans wL²/8");
+    console.log(`  S/R runs ${runs.size}`); }
   // 7 one section per run
   for (const k of ["base", "bCont", "spanCont"]) { const runs = new Map(); out[k].pl.filter((x) => x.run && x.run.n > 1 && !x.truss).forEach((x) => { const t = x.run.tags.join("-"); runs.set(t, [...(runs.get(t) ?? []), x]); });
     for (const [t, ms] of runs) ok(new Set(ms.map((x) => `${x.sec}|${x.count}`)).size === 1, `${k} run ${t}: one section (${[...new Set(ms.map((x) => x.sec))].join(" / ")})`); }

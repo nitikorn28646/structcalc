@@ -236,11 +236,87 @@ export function designRoof(g, fr, roof, d) {
     });
   }
 
+  // joints between collinear plates (user 2026-12-14 "ผมจะรู้ไงว่าโปรแกรมคิดช่วงเดียวหรือต่อเนื่อง"): d.plateJoint["x.xx,y.yy"] = "cont" | "cut"
+  // per joint; not set = the default (wall plates: continuous when d.plateSupport is "cont"; interior plates: cut = simple spans)
+  const jKey = (pt) => `${(Math.round(pt[0] * 100) / 100 + 0).toFixed(2)},${(Math.round(pt[1] * 100) / 100 + 0).toFixed(2)}`;
+  const jointCont = (pt, def) => { const v = d.plateJoint?.[jKey(pt)]; return v === "cont" ? true : v === "cut" ? false : def; };
+  const plateJoints = [], limP = d.plateDefl === 240 ? 240 : 360;
+  // ONE section per continuous run (user 2026-12-14 "ถ้าเหล็กคนละขนาด มันจะไม่เป็นคานต่อเนื่อง"): a run is designed as a whole (lightest section /
+  // type passing every span with the uniform-EI solution); spans the engineer fixed to different sections split the run there (joint cut)
+  const okTypes = () => (d.plateTypes ?? []).filter((t) => findSection(...t.pick.split(":")));
+  const fixKey = (id, grp = "plate") => {
+    if (grp === "plate" && okTypes().length) { const t = d.memberType?.[id]; return t != null && okTypes().some((x) => d.plateTypes.indexOf(x) === t) ? `T${t}` : null; }
+    const p = d.memberPick?.[id], c = d.memberCount?.[id];
+    if (p && !p.startsWith("auto")) return `P${p}|${c ?? d.counts[grp]}`;
+    return c != null ? `C${c}` : null;
+  };
+  const splitByFix = (ks, idOf, grp = "plate") => { // consecutive pieces with one fixed choice (auto pieces follow the one before)
+    const segs = [[]]; let cur = ks.map((k) => fixKey(idOf(k), grp)).find(Boolean) ?? null;
+    ks.forEach((k) => { const f = fixKey(idOf(k), grp); if (f && cur && f !== cur && segs[segs.length - 1].length) segs.push([]); if (f) cur = f; segs[segs.length - 1].push(k); });
+    return segs;
+  };
+  const markCut = (segs, idOf) => segs.slice(1).forEach((sg, i) => { const a = idOf(segs[i][segs[i].length - 1]), b = idOf(sg[0]);
+    const jt = plateJoints.find((j) => j.ids.includes(a) && j.ids.includes(b)); if (jt) { jt.cont = false; jt.sizeCut = true; } });
+  const lineChoose = (ids, runAll, grp = "plate") => {
+    const u = (x) => Math.max(Math.abs((x.fb ?? 0) / (x.Fb || 1)), (x.d ?? 0) / (x.dAllow || 1));
+    const agg = (rs, sec) => { let w = rs[0]; rs.forEach((r) => { if (u(r) > u(w)) w = r; }); return { ...w, ok: rs.every((r) => r.ok), sec }; };
+    const key = ids.map((id) => fixKey(id, grp)).find(Boolean) ?? null, types = grp === "plate" ? okTypes() : [];
+    if (types.length) {
+      const order = types.map((t) => ({ t, i: d.plateTypes.indexOf(t), sec: findSection(...t.pick.split(":")) })).sort((a, b) => a.sec.w * a.t.count - b.sec.w * b.t.count);
+      const fx = key ? order.find((o) => `T${o.i}` === key) : null;
+      if (fx) return { section: fx.sec, count: fx.t.count, typeIdx: fx.i, fixed: true };
+      let best = null;
+      for (const c of order) { const r = agg(runAll(c.sec, c.t.count), c.sec); if (r.ok) return { section: c.sec, count: c.t.count, typeIdx: c.i }; if (!best || u(r) < u(best.r)) best = { c, r }; }
+      return { section: best.c.sec, count: best.c.t.count, typeIdx: best.c.i };
+    }
+    const spec = key?.startsWith("P") ? key.slice(1).split("|") : null;
+    const count = spec ? Number(spec[1]) : key?.startsWith("C") ? Number(key.slice(1)) : d.counts[grp];
+    const r = choose(spec ? spec[0] : d.pick[grp], (sec) => agg(runAll(sec, count), sec), d, true);
+    return { section: r.sec, count, fixed: !!spec };
+  };
+  // ridge / support (สะพาน) lines over their posts (user 2026-12-14 "สะพานรับจันทันคิดต่อเนื่องไหม"): the pieces of one line are ONE continuous beam over
+  // the ดั้ง / ตุ๊กตา (uniform load = transfer + own weight, one section for the run — lineChoose); a joint set "cut" (d.plateJoint, clicked on the
+  // อะเส plan) or pieces fixed to different sections split the run; a run of one piece = the frozen simpleBeam as before
+  const chainLine = (group, idBase, label, tagBase, P, cuts, Lline, transfer, simpleRun) => {
+    const n = cuts.length - 1, ids = cuts.slice(1).map((_, j) => `${idBase}-${j + 1}`), Ls = cuts.slice(1).map((t, j) => (t - cuts[j]) * Lline);
+    const lab = (j) => (n > 1 ? `${label} ช่วง ${j + 1}/${n}` : label), tag = (j) => (n > 1 ? `${tagBase}/${j + 1}` : tagBase);
+    const one = (j) => addMember(group, group, group, ids[j], lab(j), P(cuts[j]), P(cuts[j + 1]), Ls[j], (section, count) => simpleRun(section, count, Ls[j]));
+    const runs = [[0]];
+    for (let j = 1; j < n; j++) {
+      const pt = P(cuts[j]), cont = jointCont(pt, true);
+      plateJoints.push({ key: jKey(pt), p: [pt[0], pt[1]], kind: group === "ridge" ? "R" : "S", cont, set: d.plateJoint?.[jKey(pt)] != null, ids: [ids[j - 1], ids[j]], tags: [tag(j - 1), tag(j)] });
+      if (cont) runs[runs.length - 1].push(j); else runs.push([j]);
+    }
+    const segs = runs.flatMap((rn) => { const sg = splitByFix(rn, (j) => ids[j], group); markCut(sg, (j) => ids[j]); return sg; });
+    const keys = plateJoints.filter((jt) => jt.ids.some((id) => ids.includes(id))).map((jt) => jt.key);
+    for (const sg of segs) {
+      if (sg.length === 1) { one(sg[0]); members[members.length - 1].chainKeys = keys; continue; }
+      const x = [0]; sg.forEach((j) => x.push(x[x.length - 1] + Ls[j]));
+      const res = solveBeam({ x, sup: x.map(() => true), loads: [{ a: 0, b: x[x.length - 1], wa: 1, wb: 1 }] });
+      if (res.error) { sg.forEach(one); continue; }
+      const un = prof(res);
+      const run = (i) => (section, count) => {
+        const Li = Ls[sg[i]], s0 = simpleRun(section, count, Li), w = s0.w, u = un[i], EI = (d.E * s0.section.Ix * count) / 1e4;
+        const Mpos = Math.max(0, ...u.M) * w, Mneg = Math.max(0, ...u.M.map((m) => -m)) * w, Mx = Math.max(Mpos, Mneg);
+        const dd = (Math.max(...u.v.map(Math.abs)) * w / EI) * 100, fb = (Mx * 100) / (count * s0.section.Sx), Rl = u.V0 * w, Rr = -u.V1 * w;
+        return { ...s0, Mx, Mpos, Mneg, SxReq: (Mx * 100) / s0.Fb, fb, d: dd, Ld: Li, mode: "cont", Rl, Rr, R: Math.max(Rl, Rr), cont: true, cant: false, ok: fb <= s0.Fb && dd <= s0.dAllow };
+      };
+      const force = lineChoose(sg.map((j) => ids[j]), (sec, c) => sg.map((_, i) => run(i)(sec, c)), group);
+      const info = { tags: sg.map(tag), n: sg.length, L: x[x.length - 1] };
+      sg.forEach((j, i) => {
+        addMember(group, group, group, ids[j], lab(j), P(cuts[j]), P(cuts[j + 1]), Ls[j], run(i), { force });
+        const m = members[members.length - 1]; m.run = { ...info, j: i }; m.chainKeys = keys;
+        if (m.r.Rl < -1 || m.r.Rr < -1) warnings0.push(`${lab(j)}: ปลายช่วงถูกยก ${Math.round(-Math.min(m.r.Rl, m.r.Rr))} กก. (คานต่อเนื่อง ช่วงสั้นติดช่วงยาว) — ยึดดั้ง/ตุ๊กตากันถอน หรือคลิกจุดต่อบนแผนอะเสให้เป็นตัดต่อ`);
+      });
+    }
+  };
+  const warnings0 = [];
   // ridge: rafters from both sides, spans between posts
   // self weight of a double member (2C) = 2 × one C (user check 2026-11-04: it was counted once; the sheet formulas are unchanged)
   const ridgeRun = (section, count, L) => simpleBeam({ ...base, section, selfW: section.w * count, transfer: lineLoad, L, count });
   g.lines.filter((l) => !TS && l.type === "ridge").forEach((l, i) => {
-    if (!roof.dang) return spans("ridge", "ridge", "ridge", `ridge-${i + 1}`, `อกไก่ เส้น ${i + 1}`, l.p, l.q, roof.frame.postSp, ridgeRun);
+    const Lr = Math.hypot(l.q[0] - l.p[0], l.q[1] - l.p[1]), Pr = (t) => l.p.map((v, k) => v + (l.q[k] - v) * t);
+    if (!roof.dang) { const n = Math.max(1, Math.ceil(Lr / roof.frame.postSp - 1e-9)); return chainLine("ridge", `ridge-${i + 1}`, `อกไก่ เส้น ${i + 1}`, `R${i + 1}`, Pr, Array.from({ length: n + 1 }, (_, k) => k / n), Lr, lineLoad, ridgeRun); }
     // ดั้ง placed by the user: the ridge spans between the ดั้ง standing on it
     const L = Math.hypot(l.q[0] - l.p[0], l.q[1] - l.p[1]);
     const cuts = [0, ...roof.dang.map(([x, y]) => {
@@ -248,32 +324,30 @@ export function designRoof(g, fr, roof, d) {
       const off = Math.abs((x - l.p[0]) * (l.q[1] - l.p[1]) - (y - l.p[1]) * (l.q[0] - l.p[0])) / L;
       return t > 0.01 && t < 0.99 && off < 0.05 ? t : null;
     }).filter((t) => t !== null).sort((a, b) => a - b), 1];
-    const P = (t) => l.p.map((v, k) => v + (l.q[k] - v) * t);
-    cuts.slice(1).forEach((t, j) => addMember("ridge", "ridge", "ridge", `ridge-${i + 1}-${j + 1}`, cuts.length > 2 ? `อกไก่ เส้น ${i + 1} ช่วง ${j + 1}/${cuts.length - 1}` : `อกไก่ เส้น ${i + 1}`,
-      P(cuts[j]), P(t), (t - cuts[j]) * L, (section, count) => ridgeRun(section, count, (t - cuts[j]) * L)));
+    chainLine("ridge", `ridge-${i + 1}`, `อกไก่ เส้น ${i + 1}`, `R${i + 1}`, Pr, cuts, L, lineLoad, ridgeRun);
   });
 
   // supports (สะพาน): interior rafter reaction ≈ w × span per rafter, spread over the rafter spacing; spans between ตุ๊กตา
   const supWarn = []; // (the warnings list starts further down)
   const supRun = (section, count, L) => simpleBeam({ ...base, section, selfW: section.w * count, transfer: (ra.w * span) / D, L, count });
   (TS ? [] : fr.supports).forEach((x, i) => {
-    if (!roof.dang) return spans("support", "support", "support", `support-${i + 1}`, `สะพาน S${i + 1}`, [...x.a, x.za], [...x.b, x.zb], roof.frame.postSp, supRun);
+    if (!roof.dang) { const a0 = [...x.a, x.za], b0 = [...x.b, x.zb], L0 = Math.hypot(b0[0] - a0[0], b0[1] - a0[1]), n = Math.max(1, Math.ceil(L0 / roof.frame.postSp - 1e-9));
+      return chainLine("support", `support-${i + 1}`, `สะพาน S${i + 1}`, `S${i + 1}`, (t) => lerp(a0, b0, t), Array.from({ length: n + 1 }, (_, k) => k / n), L0, (ra.w * span) / D, supRun); }
     // posts placed by the engineer: the support spans between the ดั้ง / ตุ๊กตา on its line (its ends need one each)
     const a = [...x.a, x.za], b = [...x.b, x.zb], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
     const ts = roof.dang.map(([px, py]) => { const t = ((px - a[0]) * (b[0] - a[0]) + (py - a[1]) * (b[1] - a[1])) / (L * L), off = Math.abs((px - a[0]) * (b[1] - a[1]) - (py - a[1]) * (b[0] - a[0])) / L; return off < 0.05 && t > -0.01 && t < 1.01 ? Math.min(1, Math.max(0, t)) : null; }).filter((t) => t !== null);
     const ends = [ts.some((t) => t < 0.01), ts.some((t) => t > 0.99)];
     if (!ends[0] || !ends[1]) supWarn.push(`สะพาน S${i + 1}: ปลาย${!ends[0] && !ends[1] ? "ทั้งสองข้าง" : !ends[0] ? "ต้น" : "ท้าย"}ไม่มีดั้ง/ตุ๊กตารับ — วางดั้งที่ปลายสะพาน (เครื่องมือ "ดั้ง")`);
     const cuts = [...new Set([0, ...ts.filter((t) => t > 0.01 && t < 0.99), 1])].sort((p, q) => p - q), P = (t) => a.map((v, k) => v + (b[k] - v) * t);
-    cuts.slice(1).forEach((t, j) => addMember("support", "support", "support", `support-${i + 1}-${j + 1}`, cuts.length > 2 ? `สะพาน S${i + 1} ช่วง ${j + 1}/${cuts.length - 1}` : `สะพาน S${i + 1}`,
-      P(cuts[j]), P(t), (t - cuts[j]) * L, (section, count) => supRun(section, count, (t - cuts[j]) * L)));
+    chainLine("support", `support-${i + 1}`, `สะพาน S${i + 1}`, `S${i + 1}`, P, cuts, L, (ra.w * span) / D, supRun);
   });
 
   // Plates bearing on plates (user 2026-11-03: "ทั้งคานทั้งอะเส"): every post (ดั้ง / ตุ๊กตา) and every end of an interior plate
   // that lands inside another plate is a point load on that plate; the wall plates (A) are designed with those loads too.
   // Each plate member carries `bear`: the loads it hands down to the structure [{ p: [x, y], P }] (roofLink sums them).
-  const warnings = [...supWarn, ...(TR?.error ? [`ระบบโครงถัก: ${TR.error} — คำนวณแบบโครงหลังคาธรรมดาแทน`] : []), ...(TS ? TR.warnings : [])], near = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) < 0.05;
+  const warnings = [...supWarn, ...warnings0, ...(TR?.error ? [`ระบบโครงถัก: ${TR.error} — คำนวณแบบโครงหลังคาธรรมดาแทน`] : []), ...(TS ? TR.warnings : [])], near = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) < 0.05;
   const postLoad = (pt) => members.reduce((t, x) => t
-    + ((x.group === "ridge" || x.group === "support") && (near(x.p, pt) || near(x.q, pt)) ? x.r.R : 0)
+    + ((x.group === "ridge" || x.group === "support") ? (near(x.p, pt) ? Math.max(0, x.r.Rl ?? x.r.R) : 0) + (near(x.q, pt) ? Math.max(0, x.r.Rr ?? x.r.R) : 0) : 0) // continuous: the end's own reaction (an uplifted end adds nothing)
     + ((x.group === "hip" || x.group === "valley") && near(x.q, pt) ? Math.max(0, x.r.Rmin) : 0), 0); // an uplifting hip end adds nothing
   const alongSeg = (a, b, pt, tol = 0.15) => { // position (m from a) of a point lying inside segment a-b, else null
     const L = Math.hypot(b[0] - a[0], b[1] - a[1]), t = ((pt[0] - a[0]) * (b[0] - a[0]) + (pt[1] - a[1]) * (b[1] - a[1])) / (L * L);
@@ -371,44 +445,6 @@ export function designRoof(g, fr, roof, d) {
     if (aSpans.some((sp) => onLine(sp.p, sp.q)) || g.pts.some((a, i) => onLine(a, g.pts[(i + 1) % g.pts.length]))) { po.on = { wallLine: true }; continue; }
     po.on = null;
   }
-  // joints between collinear plates (user 2026-12-14 "ผมจะรู้ไงว่าโปรแกรมคิดช่วงเดียวหรือต่อเนื่อง"): d.plateJoint["x.xx,y.yy"] = "cont" | "cut"
-  // per joint; not set = the default (wall plates: continuous when d.plateSupport is "cont"; interior plates: cut = simple spans)
-  const jKey = (pt) => `${(Math.round(pt[0] * 100) / 100 + 0).toFixed(2)},${(Math.round(pt[1] * 100) / 100 + 0).toFixed(2)}`;
-  const jointCont = (pt, def) => { const v = d.plateJoint?.[jKey(pt)]; return v === "cont" ? true : v === "cut" ? false : def; };
-  const plateJoints = [], limP = d.plateDefl === 240 ? 240 : 360;
-  // ONE section per continuous run (user 2026-12-14 "ถ้าเหล็กคนละขนาด มันจะไม่เป็นคานต่อเนื่อง"): a run is designed as a whole (lightest section /
-  // type passing every span with the uniform-EI solution); spans the engineer fixed to different sections split the run there (joint cut)
-  const okTypes = () => (d.plateTypes ?? []).filter((t) => findSection(...t.pick.split(":")));
-  const fixKey = (id) => {
-    if (okTypes().length) { const t = d.memberType?.[id]; return t != null && okTypes().some((x) => d.plateTypes.indexOf(x) === t) ? `T${t}` : null; }
-    const p = d.memberPick?.[id], c = d.memberCount?.[id];
-    if (p && !p.startsWith("auto")) return `P${p}|${c ?? d.counts.plate}`;
-    return c != null ? `C${c}` : null;
-  };
-  const splitByFix = (ks, idOf) => { // consecutive pieces with one fixed choice (auto pieces follow the one before)
-    const segs = [[]]; let cur = ks.map((k) => fixKey(idOf(k))).find(Boolean) ?? null;
-    ks.forEach((k) => { const f = fixKey(idOf(k)); if (f && cur && f !== cur && segs[segs.length - 1].length) segs.push([]); if (f) cur = f; segs[segs.length - 1].push(k); });
-    return segs;
-  };
-  const markCut = (segs, idOf) => segs.slice(1).forEach((sg, i) => { const a = idOf(segs[i][segs[i].length - 1]), b = idOf(sg[0]);
-    const jt = plateJoints.find((j) => j.ids.includes(a) && j.ids.includes(b)); if (jt) { jt.cont = false; jt.sizeCut = true; } });
-  const lineChoose = (ids, runAll) => {
-    const u = (x) => Math.max(Math.abs((x.fb ?? 0) / (x.Fb || 1)), (x.d ?? 0) / (x.dAllow || 1));
-    const agg = (rs, sec) => { let w = rs[0]; rs.forEach((r) => { if (u(r) > u(w)) w = r; }); return { ...w, ok: rs.every((r) => r.ok), sec }; };
-    const key = ids.map(fixKey).find(Boolean) ?? null, types = okTypes();
-    if (types.length) {
-      const order = types.map((t) => ({ t, i: d.plateTypes.indexOf(t), sec: findSection(...t.pick.split(":")) })).sort((a, b) => a.sec.w * a.t.count - b.sec.w * b.t.count);
-      const fx = key ? order.find((o) => `T${o.i}` === key) : null;
-      if (fx) return { section: fx.sec, count: fx.t.count, typeIdx: fx.i, fixed: true };
-      let best = null;
-      for (const c of order) { const r = agg(runAll(c.sec, c.t.count), c.sec); if (r.ok) return { section: c.sec, count: c.t.count, typeIdx: c.i }; if (!best || u(r) < u(best.r)) best = { c, r }; }
-      return { section: best.c.sec, count: best.c.t.count, typeIdx: best.c.i };
-    }
-    const spec = key?.startsWith("P") ? key.slice(1).split("|") : null;
-    const count = spec ? Number(spec[1]) : key?.startsWith("C") ? Number(key.slice(1)) : d.counts.plate;
-    const r = choose(spec ? spec[0] : d.pick.plate, (sec) => agg(runAll(sec, count), sec), d, true);
-    return { section: r.sec, count, fixed: !!spec };
-  };
   // interior plates (B): two drawn plates on one line meeting end to end AT A COLUMN may be one continuous beam over that column
   // (the engineer sets the joint "cont"); pieces cut at a crossing rest on the main plate and stay separate
   const ldir = (ln) => { const L = Math.hypot(ln.b[0] - ln.a[0], ln.b[1] - ln.a[1]); return [(ln.b[0] - ln.a[0]) / L, (ln.b[1] - ln.a[1]) / L]; };
@@ -722,7 +758,8 @@ export function designRoof(g, fr, roof, d) {
 
   // posts: the tallest post with the largest beam reaction above it
   if (!TS && fr.posts.some((p) => !p.wallTop)) {
-    const Pmax = Math.max(...members.filter((x) => x.group === "ridge" || x.group === "support").map((x) => 2 * x.r.R), 0);
+    const rs = members.filter((x) => x.group === "ridge" || x.group === "support"), endR = (pt) => rs.reduce((t, x) => t + (near(x.p, pt) ? Math.max(0, x.r.Rl ?? x.r.R) : 0) + (near(x.q, pt) ? Math.max(0, x.r.Rr ?? x.r.R) : 0), 0);
+    const Pmax = Math.max(...rs.filter((x) => !x.r.cont).map((x) => 2 * x.r.R), ...rs.filter((x) => x.r.cont).flatMap((x) => [endR(x.p), endR(x.q)]), 0); // continuous lines: the sum of the end reactions at the post
     const L = Math.max(...fr.posts.map((p) => p.len));
     const po = pick("post", (section) => post({ ...base, section, P: Pmax, L, count: d.counts.post }));
     rows.push({ key: "post", label: "ดั้ง / ตุ๊กตา", span: L, r: po, count: d.counts.post, len: fr.totals.post });

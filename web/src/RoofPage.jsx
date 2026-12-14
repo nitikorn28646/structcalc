@@ -16,7 +16,7 @@ import { CheckRow, List, Panel, Row, Section, btnCls, btnGhost } from "./PanelKi
 import { fmt } from "./beamModel.js";
 import Roof3D, { LINE_COLORS, trussesOf } from "./Roof3D.jsx";
 import { downloadDxf, plateModel, roofPlanModel } from "./drawings.js";
-import { PlateInputs, PlatePick, PlatePlan, PlateTable, platesOf, setJoints } from "./PlateView.jsx";
+import { PlateInputs, PlatePick, PlatePlan, PlateTable, platesOf, setJoints, calcText } from "./PlateView.jsx";
 import DrawBoard from "./DrawBoard.jsx";
 import { TrussSystemPanel } from "./TrussSystem.jsx";
 
@@ -277,7 +277,7 @@ function MemberTable({ dz, d, setD, setHover }) {
         <tbody>
           {dz.members.filter((x) => x.group !== "plate").map((x) => (
             <tr key={x.id} className={`border-b border-gray-100 ${x.own ? "bg-brand-50/40" : ""}`} onMouseEnter={() => setHover(x)} onMouseLeave={() => setHover(null)}>
-              <td className="px-2 py-1 text-gray-700">{x.label}</td>
+              <td className="px-2 py-1 text-gray-700">{x.label}{(x.group === "support" || x.group === "ridge") && <span className="ml-1.5 text-[11px] text-gray-400" title={calcText(x)}>· {x.r?.cont ? `ต่อเนื่อง ${x.run?.tags?.join("–") ?? ""}` : "ช่วงเดี่ยว"}</span>}</td>
               <td className="px-2">{fmt(x.span, 2)}</td>
               <td className="px-2 py-1"><SectionSelect className="h-8 w-[190px] text-[12px]" value={d.memberPick?.[x.id] ?? ""} onChange={(v) => setPick(x.id, v)}
                 inherit={x.own ? "ตามกลุ่ม" : `ตามกลุ่ม → ${secLabel(x.r.section)}`} /></td>

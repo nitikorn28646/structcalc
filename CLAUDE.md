@@ -1132,3 +1132,9 @@ forced to it (addMember extra.force). Spans the engineer fixed to different sect
 (splitByFix: auto spans follow the fixed one before) and that joint becomes cut (plateJoints sizeCut). Pass loop / plateFloor / choose skip removed.
 Card text "· เหล็กขนาดเดียวทั้งแนว". User file: all runs 2C125 (A7–A9 M 414/378/414). platejoint-check + check 7 (one section per run, fixed
 different → cut): Yasothon 104/104, user 147/147. E2E new house base 102.1 → 102.2 t (re-saved).
+2026-12-14 (user "สะพานรับจันทันคิดต่อเนื่องไหม" → "ทำเลย"): roofMembers chainLine — ridge (อกไก่) and support (สะพาน) lines are ONE continuous beam over their
+ดั้ง / ตุ๊กตา (uniform w = transfer + own weight, contBeam unit solve, one section per run via lineChoose(group)); joints kind "R" / "S" in dz.plateJoints
+(shown / clicked on the อะเส plan like A / B; "cut" → simple wL²/8 = the old design exactly); fixed different picks split the run. Ids unchanged
+(`ridge-i-j`, `support-i-j`). Uplifted end (short span next to a long one) → warning; postLoad / post Pmax use max(0, end reaction), continuous posts =
+sum of the end reactions. Design table shows "· ต่อเนื่อง S3/1–S3/3 | ช่วงเดี่ยว"; report §5 text + M formula + table header "การคิด" (column was missing).
+platejoint-check check 8 (ΣR = wL, one section, all cut = wL²/8): Yasothon 160/160, user 170/170. Yasothon regress identical, E2E 47/47.
