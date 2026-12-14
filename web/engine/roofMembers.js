@@ -170,6 +170,24 @@ export function designRoof(g, fr, roof, d) {
   // rafter (span + overhang) with the full vertical load per metre of slope gives the vertical reactions; wind is not a gravity load here.
   const wV = (((roofing + d.live + d.extra) * s + pu.section.w) * D) / s + ra.section.w, RV = overhangBeam(wV, ra.L, ra.a, 1);
   const rWall = RV.Rnear, rTop = RV.Rfar; ra.wV = wV; ra.RvWall = rWall; ra.RvTop = rTop; // shown in the report // vertical reactions of one rafter at the wall plate / at its upper support
+  // rafters continuous over the สะพาน (user 2026-12-14, choice ข: one long rafter laid across the supports — d.rafterCont !== false): the
+  // interior reaction of a continuous rafter exceeds the simple tributary w·L (up to 1.25 w·L for two equal spans). Every real rafter is
+  // solved as a continuous beam (overhang + its spans, full vertical load wV); the largest interior reaction, never less than the simple
+  // value w·span, is what each สะพาน gets per rafter. End reactions stay the simple ones (a continuous rafter gives less there).
+  let rInt = wV * span, rIntCont = 0;
+  if (d.rafterCont !== false) for (const rf of fr.rafters) {
+    if (rf.barge || (rf.spans?.length ?? 0) < 2) continue;
+    const x = rf.cant > 1e-3 ? [0, rf.cant] : [0];
+    for (const L of rf.spans) x.push(x[x.length - 1] + L);
+    // an end span under 0.30 m (a สะพาน a few cm from the hip / valley / ridge end) is not a real span — the end is taken as free there,
+    // else the stiff stub makes a fake ± reaction pair
+    const sup = x.map((_, i) => !(rf.cant > 1e-3 && i === 0) && !(i === 0 && x[1] - x[0] < 0.3) && !(i === x.length - 1 && x[i] - x[i - 1] < 0.3)), sol = solveBeam({ x, sup, loads: [{ a: 0, b: x[x.length - 1], wa: wV, wb: wV }] });
+    if (sol.error) continue;
+    const sIdx = sup.flatMap((v, i) => (v ? [i] : []));
+    if (sIdx.length < 3) continue; // one span left = no interior support
+    for (const i of sIdx.slice(1, -1)) rIntCont = Math.max(rIntCont, sol.R[i]);
+  }
+  rInt = Math.max(rInt, rIntCont); ra.RvInt = rInt; ra.RvIntCont = rIntCont;
   const lineLoad = Math.max(0, 2 * rTop) / D; // load per metre delivered by rafters to their upper end (an uplifting end adds nothing)
 
   // Members designed span by span: each may carry its own section ("memberPick") and single/double ("memberCount").
@@ -336,17 +354,17 @@ export function designRoof(g, fr, roof, d) {
 
   // supports (สะพาน): interior rafter reaction ≈ w × span per rafter, spread over the rafter spacing; spans between ตุ๊กตา
   const supWarn = []; // (the warnings list starts further down)
-  const supRun = (section, count, L) => simpleBeam({ ...base, section, selfW: section.w * count, transfer: (wV * span) / D, L, count });
+  const supRun = (section, count, L) => simpleBeam({ ...base, section, selfW: section.w * count, transfer: rInt / D, L, count });
   (TS ? [] : fr.supports).forEach((x, i) => {
     if (!roof.dang) { const a0 = [...x.a, x.za], b0 = [...x.b, x.zb], L0 = Math.hypot(b0[0] - a0[0], b0[1] - a0[1]), n = Math.max(1, Math.ceil(L0 / roof.frame.postSp - 1e-9));
-      return chainLine("support", `support-${i + 1}`, `สะพาน S${i + 1}`, `S${i + 1}`, (t) => lerp(a0, b0, t), Array.from({ length: n + 1 }, (_, k) => k / n), L0, (wV * span) / D, supRun); }
+      return chainLine("support", `support-${i + 1}`, `สะพาน S${i + 1}`, `S${i + 1}`, (t) => lerp(a0, b0, t), Array.from({ length: n + 1 }, (_, k) => k / n), L0, rInt / D, supRun); }
     // posts placed by the engineer: the support spans between the ดั้ง / ตุ๊กตา on its line (its ends need one each)
     const a = [...x.a, x.za], b = [...x.b, x.zb], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
     const ts = roof.dang.map(([px, py]) => { const t = ((px - a[0]) * (b[0] - a[0]) + (py - a[1]) * (b[1] - a[1])) / (L * L), off = Math.abs((px - a[0]) * (b[1] - a[1]) - (py - a[1]) * (b[0] - a[0])) / L; return off < 0.05 && t > -0.01 && t < 1.01 ? Math.min(1, Math.max(0, t)) : null; }).filter((t) => t !== null);
     const ends = [ts.some((t) => t < 0.01), ts.some((t) => t > 0.99)];
     if (!ends[0] || !ends[1]) supWarn.push(`สะพาน S${i + 1}: ปลาย${!ends[0] && !ends[1] ? "ทั้งสองข้าง" : !ends[0] ? "ต้น" : "ท้าย"}ไม่มีดั้ง/ตุ๊กตารับ — วางดั้งที่ปลายสะพาน (เครื่องมือ "ดั้ง")`);
     const cuts = [...new Set([0, ...ts.filter((t) => t > 0.01 && t < 0.99), 1])].sort((p, q) => p - q), P = (t) => a.map((v, k) => v + (b[k] - v) * t);
-    chainLine("support", `support-${i + 1}`, `สะพาน S${i + 1}`, `S${i + 1}`, P, cuts, L, (wV * span) / D, supRun);
+    chainLine("support", `support-${i + 1}`, `สะพาน S${i + 1}`, `S${i + 1}`, P, cuts, L, rInt / D, supRun);
   });
 
   // Plates bearing on plates (user 2026-11-03: "ทั้งคานทั้งอะเส"): every post (ดั้ง / ตุ๊กตา) and every end of an interior plate

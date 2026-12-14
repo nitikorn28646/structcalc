@@ -437,6 +437,8 @@ export function RoofPage({ roof: roofAll, set: setAll, dark, onFromFrame = null,
           <List>
             <CheckRow checked={roof.design?.autoSupports === true && !roof.supports} onChange={(on) => { setD("autoSupports", on); if (on) set("supports", null); else if (!roof.supports) set("supports", []); }}
               label="สร้างสะพานอัตโนมัติ" sub={'เอาออก = ไม่มีสะพาน หรือวาดเองด้วยเครื่องมือ "สะพาน"'} />
+            <CheckRow checked={roof.design?.rafterCont !== false} onChange={(on) => setD("rafterCont", on)}
+              label="จันทันเส้นเดียวยาวพาดข้ามสะพาน" sub="แรงที่สะพานคิดแบบคานต่อเนื่อง (มากกว่าช่วงเดี่ยวได้ถึง 1.25 เท่า) · เอาออก = จันทันตัดต่อบนสะพาน" />
           </List>
           {fr?.supports.length > 0 && <Section title={`สะพาน ${fr.supports.length} เส้น`} className="!mt-3"><List>
             {fr.supports.map((s, i) => (

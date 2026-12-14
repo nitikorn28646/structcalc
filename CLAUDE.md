@@ -1153,3 +1153,8 @@ transfer + self) — RvTop to the post, RvLow straight down at the wall corner (
 rect hip 1.12, rect gable 1.11, L hip 1.18, Yasothon 1.05, user file 1.14 (governing-member method = conservative), user file still no NG. Report rafter
 items: normal reactions (check) + vertical reactions sent down. E2E new house 102.2 → 102.6 t. Open: rafters continuous over a สะพาน give an interior
 reaction up to 1.25 wL (2 equal spans) — the transfer uses wL (simple pieces, as the rafter check); asked the user.
+RAFTERS CONTINUOUS OVER สะพาน (2026-12-14, user choice ข "จันทันเป็นเส้นเดียวยาวพาดข้ามสะพาน"): design.rafterCont (default on; roof settings checkbox
+"จันทันเส้นเดียวยาวพาดข้ามสะพาน") — every real rafter (overhang + spans, wV) solved with contBeam, support transfer per rafter = max(wV·span, largest
+interior reaction) → rInt / D; end spans < 0.30 m (a สะพาน a few cm from the hip / valley end) taken as free (the stub gave a fake ± pair, 1.74×). Ends keep
+the simple reactions (larger). Yasothon ×1.23 (supports unchanged 2C100), user file ×1.25 → one support 2C150x65, interior plate B3 NG (posts heavier).
+Report rafter item "แรงดิ่งที่สะพาน ต่อจันทัน 1 ตัว". E2E 47/47, regress identical.
