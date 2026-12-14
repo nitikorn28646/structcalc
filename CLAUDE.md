@@ -1143,3 +1143,13 @@ AUDIT 2026-12-14 (today's plate / S / R changes): independent numpy FE per run (
 there) + legend + tooltip names สะพาน / อกไก่; roof report now prints the roof warnings (uplift of S / R ends, loose ดั้ง …) as a note at the end of the
 schedule section (were only on screen). Known, kept (conservative): post loads use max(0, end reaction) → with uplift the load sent down exceeds the roof
 total by the uplift (variant: +1,061 kg); the uplift itself is warned.
+ROOF LOAD PATH AUDIT (2026-12-14, user "ตรวจการถ่ายแรง แป → จันทัน → ดั้ง → อะเส → ตะเข้"): independent total (roof area × (roofing + live + extra) + all steel) vs
+load sent down. FOUND (non-conservative): the rafter sheet's reactions are for the load NORMAL to the slope (gravity × cosθ, or 0.75·(gravity·cosθ +
+wind)) and were used as the loads handed down (ridge / hip / support / plate) → at 30° the structure got 13 % too little (wind 0: down / true 0.90–0.97;
+wind 50 hid it: 0.95–1.06). Also the hip / valley LOW-end reaction went nowhere, and hip tops used the normal reaction. FIX (roofMembers, frozen sheets
+untouched): wV = ((roofing + live + extra)·s + purlin)·D/s + rafter per m of slope (gravity only), RV = overhangBeam(wV, L, a) → rWall / rTop replace
+ra.Rwall / ra.Rridge in lineLoad, wall-edge plates, plateRun / contRun wR; supports transfer wV·span/D; hips RvLow / RvTop vertical (overhangBeam of
+transfer + self) — RvTop to the post, RvLow straight down at the wall corner (seat, bearDirect). Rafter / hip member checks unchanged. After: down / true
+rect hip 1.12, rect gable 1.11, L hip 1.18, Yasothon 1.05, user file 1.14 (governing-member method = conservative), user file still no NG. Report rafter
+items: normal reactions (check) + vertical reactions sent down. E2E new house 102.2 → 102.6 t. Open: rafters continuous over a สะพาน give an interior
+reaction up to 1.25 wL (2 equal spans) — the transfer uses wL (simple pieces, as the rafter check); asked the user.

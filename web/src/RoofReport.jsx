@@ -196,7 +196,8 @@ export function RoofReport({ roof, project , bare = false, nb = null, mark = () 
           <Item th="น้ำหนักแผ่บนจันทัน" f="w = Wy·D/s + น้ำหนักจันทัน·cosθ" v={fmt(ra.r.w)} u="กก./ม." />
           <Item th="โมเมนต์ในช่วง / ที่ปลายยื่น" f="w(L+a)²(L−a)²/8L² , wa²/2" v={`${fmt(ra.r.Mspan)} / ${fmt(ra.r.Mcant)}`} u="กก.-ม." />
           <Bending x={ra} f="fb = Mx/Sx + My/Sy" />
-          <Item th="แรงปฏิกิริยาที่อะเส / ที่ปลายบน" v={`${fmt(ra.r.Rwall)} / ${fmt(ra.r.Rridge)}`} u="กก." />
+          <Item th="แรงปฏิกิริยาตั้งฉากจันทัน ที่อะเส / ที่ปลายบน (ใช้ตรวจจันทัน)" v={`${fmt(ra.r.Rwall)} / ${fmt(ra.r.Rridge)}`} u="กก." />
+            {ra.r.RvWall != null && <Item th="แรงดิ่งที่ส่งลงโครงสร้าง ที่อะเส / ที่ปลายบน (D + L ไม่รวมลม)" f="w = (น้ำหนักมุง + จร + เพิ่ม)·D + แป·D/s + จันทัน" v={`w ${fmt(ra.r.wV)} กก./ม. → ${fmt(ra.r.RvWall)} / ${fmt(ra.r.RvTop)}`} u="กก." />}
           <Figure caption={`จันทัน: ยื่น ${fmt(ra.r.a)} ม. + ช่วง ${fmt(ra.r.L)} ม. (ตามแนวเอียง) รับ w = ${fmt(ra.r.w)} กก./ม.`}>
             <MemberDiagram x={ra.r.a > 0.01 ? [0, ra.r.a, ra.r.a + ra.r.L] : [0, ra.r.L]} sup={ra.r.a > 0.01 ? [false, true, true] : [true, true]} loads={[{ a: 0, b: ra.r.a + ra.r.L, wa: ra.r.w, wb: ra.r.w }]} />
           </Figure>

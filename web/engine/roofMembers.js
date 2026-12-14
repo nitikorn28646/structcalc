@@ -1,6 +1,6 @@
 ﻿// Design every member group of a framed roof (ASD), auto-selecting the lightest passing section of each group.
 import { SECTIONS, findSection } from "./steelSections.js";
-import { FY, hip, pointBeam, purlin, rafter, simpleBeam } from "./roofDesign.js";
+import { FY, hip, overhangBeam, pointBeam, purlin, rafter, simpleBeam } from "./roofDesign.js";
 import { solveBeam } from "./contBeam.js";
 import { wallTopZ } from "./roofFrame.js";
 import { designTruss } from "./roofTruss.js";
@@ -165,7 +165,12 @@ export function designRoof(g, fr, roof, d) {
   const ra = pick("rafter", (section) => rafter({ ...base, ...loads, section, selfW: section.w, purlinW: pu.section.w,
     rise: (span + cant) * cos * tan, run: span * cos, overhang: cant * cos, D, s }));
   if (!TS) rows.push({ key: "rafter", label: "จันทัน", span: ra.L, r: ra, count: 1, len: fr.totals.rafter });
-  const lineLoad = Math.max(0, 2 * ra.Rridge) / D; // load per metre delivered by rafters to their upper end (an uplifting end adds nothing)
+  // LOAD PATH (audit 2026-12-14): the sheet's rafter reactions come from the load NORMAL to the slope (gravity × cosθ, or 0.75 × (gravity·cosθ +
+  // wind)) — right for bending, but the structure below needs the VERTICAL gravity load D + L (at 30° the sheet sent 13 % too little). The same
+  // rafter (span + overhang) with the full vertical load per metre of slope gives the vertical reactions; wind is not a gravity load here.
+  const wV = (((roofing + d.live + d.extra) * s + pu.section.w) * D) / s + ra.section.w, RV = overhangBeam(wV, ra.L, ra.a, 1);
+  const rWall = RV.Rnear, rTop = RV.Rfar; ra.wV = wV; ra.RvWall = rWall; ra.RvTop = rTop; // shown in the report // vertical reactions of one rafter at the wall plate / at its upper support
+  const lineLoad = Math.max(0, 2 * rTop) / D; // load per metre delivered by rafters to their upper end (an uplifting end adds nothing)
 
   // Members designed span by span: each may carry its own section ("memberPick") and single/double ("memberCount").
   const members = [];
@@ -232,7 +237,9 @@ export function designRoof(g, fr, roof, d) {
       const wallT = hits(low, high, wallSegs)[0] ?? 0, ts = [wallT, ...hits(low, high, supSegs).filter((t) => t > wallT), 1].sort((x, y) => x - y);
       const L = Math.max(...ts.slice(1).map((t, k) => (t - ts[k]) * plan)), a = wallT * plan, rise = (L + a) * ((high[2] - low[2]) / plan);
       addMember(kind, "hip", "hip", `${kind}-${i + 1}`, `${kind === "hip" ? "ตะเข้สัน" : "ตะเข้ราง"} เส้น ${i + 1}`, low, high, L,
-        (section, count) => hip({ ...base, section, selfW: section.w * count, transfer: lineLoad / 2, rise, overhang: a, run: L, count }));
+        (section, count) => { const r = hip({ ...base, section, selfW: section.w * count, transfer: lineLoad / 2, rise, overhang: a, run: L, count });
+          const v = overhangBeam(lineLoad / 2 + section.w * count, r.L, r.a, 1); // vertical reactions (the sheet's Rmax / Rmin are normal to the hip)
+          return { ...r, RvLow: v.Rnear, RvTop: v.Rfar }; }, { seat: lerp(low, high, wallT).slice(0, 2) });
     });
   }
 
@@ -329,17 +336,17 @@ export function designRoof(g, fr, roof, d) {
 
   // supports (สะพาน): interior rafter reaction ≈ w × span per rafter, spread over the rafter spacing; spans between ตุ๊กตา
   const supWarn = []; // (the warnings list starts further down)
-  const supRun = (section, count, L) => simpleBeam({ ...base, section, selfW: section.w * count, transfer: (ra.w * span) / D, L, count });
+  const supRun = (section, count, L) => simpleBeam({ ...base, section, selfW: section.w * count, transfer: (wV * span) / D, L, count });
   (TS ? [] : fr.supports).forEach((x, i) => {
     if (!roof.dang) { const a0 = [...x.a, x.za], b0 = [...x.b, x.zb], L0 = Math.hypot(b0[0] - a0[0], b0[1] - a0[1]), n = Math.max(1, Math.ceil(L0 / roof.frame.postSp - 1e-9));
-      return chainLine("support", `support-${i + 1}`, `สะพาน S${i + 1}`, `S${i + 1}`, (t) => lerp(a0, b0, t), Array.from({ length: n + 1 }, (_, k) => k / n), L0, (ra.w * span) / D, supRun); }
+      return chainLine("support", `support-${i + 1}`, `สะพาน S${i + 1}`, `S${i + 1}`, (t) => lerp(a0, b0, t), Array.from({ length: n + 1 }, (_, k) => k / n), L0, (wV * span) / D, supRun); }
     // posts placed by the engineer: the support spans between the ดั้ง / ตุ๊กตา on its line (its ends need one each)
     const a = [...x.a, x.za], b = [...x.b, x.zb], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
     const ts = roof.dang.map(([px, py]) => { const t = ((px - a[0]) * (b[0] - a[0]) + (py - a[1]) * (b[1] - a[1])) / (L * L), off = Math.abs((px - a[0]) * (b[1] - a[1]) - (py - a[1]) * (b[0] - a[0])) / L; return off < 0.05 && t > -0.01 && t < 1.01 ? Math.min(1, Math.max(0, t)) : null; }).filter((t) => t !== null);
     const ends = [ts.some((t) => t < 0.01), ts.some((t) => t > 0.99)];
     if (!ends[0] || !ends[1]) supWarn.push(`สะพาน S${i + 1}: ปลาย${!ends[0] && !ends[1] ? "ทั้งสองข้าง" : !ends[0] ? "ต้น" : "ท้าย"}ไม่มีดั้ง/ตุ๊กตารับ — วางดั้งที่ปลายสะพาน (เครื่องมือ "ดั้ง")`);
     const cuts = [...new Set([0, ...ts.filter((t) => t > 0.01 && t < 0.99), 1])].sort((p, q) => p - q), P = (t) => a.map((v, k) => v + (b[k] - v) * t);
-    chainLine("support", `support-${i + 1}`, `สะพาน S${i + 1}`, `S${i + 1}`, P, cuts, L, (ra.w * span) / D, supRun);
+    chainLine("support", `support-${i + 1}`, `สะพาน S${i + 1}`, `S${i + 1}`, P, cuts, L, (wV * span) / D, supRun);
   });
 
   // Plates bearing on plates (user 2026-11-03: "ทั้งคานทั้งอะเส"): every post (ดั้ง / ตุ๊กตา) and every end of an interior plate
@@ -348,7 +355,7 @@ export function designRoof(g, fr, roof, d) {
   const warnings = [...supWarn, ...warnings0, ...(TR?.error ? [`ระบบโครงถัก: ${TR.error} — คำนวณแบบโครงหลังคาธรรมดาแทน`] : []), ...(TS ? TR.warnings : [])], near = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) < 0.05;
   const postLoad = (pt) => members.reduce((t, x) => t
     + ((x.group === "ridge" || x.group === "support") ? (near(x.p, pt) ? Math.max(0, x.r.Rl ?? x.r.R) : 0) + (near(x.q, pt) ? Math.max(0, x.r.Rr ?? x.r.R) : 0) : 0) // continuous: the end's own reaction (an uplifted end adds nothing)
-    + ((x.group === "hip" || x.group === "valley") && near(x.q, pt) ? Math.max(0, x.r.Rmin) : 0), 0); // an uplifting hip end adds nothing
+    + ((x.group === "hip" || x.group === "valley") && near(x.q, pt) ? Math.max(0, x.r.RvTop ?? x.r.Rmin) : 0), 0); // an uplifting hip end adds nothing
   const alongSeg = (a, b, pt, tol = 0.15) => { // position (m from a) of a point lying inside segment a-b, else null
     const L = Math.hypot(b[0] - a[0], b[1] - a[1]), t = ((pt[0] - a[0]) * (b[0] - a[0]) + (pt[1] - a[1]) * (b[1] - a[1])) / (L * L);
     const off = Math.abs((pt[0] - a[0]) * (b[1] - a[1]) - (pt[1] - a[1]) * (b[0] - a[0])) / L;
@@ -393,7 +400,7 @@ export function designRoof(g, fr, roof, d) {
     return t > -0.01 && t < 1.01 && Math.abs((pt[0] - sp.p[0]) * (sp.q[1] - sp.p[1]) - (pt[1] - sp.p[1]) * (sp.q[0] - sp.p[0])) / L < 0.05; };
   for (const sp of TS ? [] : aSpans) { const k = wallK(sp); if (k === undefined) continue;
     const nR = fr.rafters.filter((r) => onSpan(sp, r.q[2] >= r.p[2] ? r.q : r.p)).length, z = Math.max(...Array.from({ length: 21 }, (_, i) => wallTopZ(g, k, lerp(sp.p, sp.q, i / 20))));
-    sp.top = true; sp.wR = (Math.max(0, ra.Rridge) * nR) / Math.max(sp.L, 1e-6); sp.p = [sp.p[0], sp.p[1], z]; sp.q = [sp.q[0], sp.q[1], z];
+    sp.top = true; sp.wR = (Math.max(0, rTop) * nR) / Math.max(sp.L, 1e-6); sp.p = [sp.p[0], sp.p[1], z]; sp.q = [sp.q[0], sp.q[1], z];
     sp.label = sp.label.replace(/^อะเส/, "อะเสยึดผนัง"); }
   // trussed roof: no uniform rafter load on the wall plates — each truss end is a point load on the span it stands on;
   // ends on a span end (column / corner) or on no span go straight down (trussDown → bearDirect)
@@ -558,7 +565,7 @@ export function designRoof(g, fr, roof, d) {
   const autoPlates = !roof.plates?.length; // no wall plate drawn: the outline edges stand in for them
   const segDist = (pt, b) => { const dx = b.b[0] - b.a[0], dy = b.b[1] - b.a[1], L2 = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((pt[0] - b.a[0]) * dx + (pt[1] - b.a[1]) * dy) / L2)); return Math.hypot(pt[0] - (b.a[0] + t * dx), pt[1] - (b.a[1] + t * dy)); };
   const onRCBeam = (sp) => (d.plateSupport ?? "cont") !== "rc" && gBeams.some((b) => { const tol = Math.max((b.w ?? 0.2) / 2, 0.05) + 0.1; return segDist(sp.p, b) <= tol && segDist(sp.q, b) <= tol && segDist(lerp(sp.p, sp.q, 0.5), b) <= tol; });
-  const plateRun = (section, count, L, pl = [], mode0 = null, wT = ra.Rwall / D) => {
+  const plateRun = (section, count, L, pl = [], mode0 = null, wT = rWall / D) => {
     const mode = mode0 ?? d.plateSupport ?? "cont", Ld = mode === "beam" ? Math.min(L, d.plateAnchor > 0.1 ? d.plateAnchor : 1.0) : L, onBeam = mode === "beam";
     const r = !onBeam && pl.length ? pointBeam({ ...base, section, selfW: section.w * count, transfer: wT, L: Ld, count, loads: pl })
       : simpleBeam({ ...base, section, selfW: section.w * count, transfer: wT, L: Ld, count });
@@ -578,7 +585,7 @@ export function designRoof(g, fr, roof, d) {
   // the plate's own weight (w × section weight). Uniform EI along the line (the moments depend on the EI ratios only; exact when one
   // section is used). Each span is checked with its own M+ (mid) / M− (over the columns), the true deflection (L/360 or L/240,
   // cantilever end 2L) and gives its end shears as the loads on the columns. Lines with fewer than 2 supports fall back to plateRun.
-  const lim = d.plateDefl === 240 ? 240 : 360, wR = ra.Rwall / D;
+  const lim = d.plateDefl === 240 ? 240 : 360, wR = rWall / D;
   function prof(res, EIs = null, at = []) { return res.el.map((el, e) => { // at = line positions of point loads: M there too (Mk; the 40 samples missed the peak under a point load, 2026-12-14) // deflection along each element (×EI when EIs is null, EI = 1): v'' = +M/EI (v up, sagging M > 0; was −M = bent the wrong way, verification 2026-11-04), matched to the node values
     const n = 40, h = el.L / n, I1 = [0], I2 = [0], E = EIs ? EIs[e] : 1;
     for (let i = 1; i <= n; i++) { const k0 = el.M((i - 1) * h) / E, k1 = el.M(i * h) / E; I1.push(I1[i - 1] + ((k0 + k1) / 2) * h); I2.push(I2[i - 1] + ((I1[i - 1] + I1[i]) / 2) * h); }
@@ -588,6 +595,9 @@ export function designRoof(g, fr, roof, d) {
   }); }
   const rcDirect = (sp) => (d.plateSupport ?? "cont") === "rc" || (autoPlates && onRCBeam(sp));
   const bearDirect = [...trussDown];
+  // hip / valley low end (audit 2026-12-14): its seat on the wall corner carries the hip's own lower reaction (jack tops + overhang) — it went
+  // nowhere before; straight down at the corner (a column there, else roofLink snaps it to the nearest column / beam)
+  for (const x of members) if ((x.group === "hip" || x.group === "valley") && x.seat && x.r.RvLow > 0) bearDirect.push({ p: x.seat, P: x.r.RvLow, from: x.label });
   {
     for (const sp of aSpans.filter(rcDirect)) {
       const n = Math.max(1, Math.round(sp.L / D)), W = (sp.wR ?? wR) * sp.L;
