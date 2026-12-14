@@ -1158,3 +1158,10 @@ RAFTERS CONTINUOUS OVER สะพาน (2026-12-14, user choice ข "จัน�
 interior reaction) → rInt / D; end spans < 0.30 m (a สะพาน a few cm from the hip / valley end) taken as free (the stub gave a fake ± pair, 1.74×). Ends keep
 the simple reactions (larger). Yasothon ×1.23 (supports unchanged 2C100), user file ×1.25 → one support 2C150x65, interior plate B3 NG (posts heavier).
 Report rafter item "แรงดิ่งที่สะพาน ต่อจันทัน 1 ตัว". E2E 47/47, regress identical.
+PLATE ON A CANTILEVER TIP (2026-12-14, user "A5 ไม่ใช่อะเสยื่น มันวางบนอะเสยื่น A6"): two cantilever wall plates meeting tip to tip at a corner with no column —
+roofMembers restOn: the plate on the line with more columns (tie: shorter cantilever) carries the other; the carried plate (one-span line, its column at
+the other end) = simple span column → tip (wL²/8), its tip reaction = point load at the carrier's tip (re-run until it equals the chosen section's real
+reaction, ≤ 4 passes), nothing goes down at the corner. Members: restsOn / restsOnTag / tipR / tipEst; calcText "ปลายวางบนปลายอะเสยื่น A6"; carrier load
+from = tag. User file: A5 3.5 m 2C150 cantilever NG (fb 3038, δ 5.9 cm) → simple span 2C125 (M 424, δ 0.94 / 0.97), A6 1 m tip P 484 → fb 1422 OK, δ 0.96 >
+0.56 cm (2L/360) NG with the user's fixed AS2 (2C125). Test cli/platetip-check.cjs (browser, 10/10: wL²/8, tip R, one bear, carrier M = P·1 + w/2, ΣR, column
+at the corner → no resting). The platejoint-check FAILs on the user file (A7/A8/B… "cut = span") are pre-existing (fixed memberType picks).

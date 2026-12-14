@@ -14,8 +14,8 @@ import { inputCls } from "./ui.jsx";
 const sizeOf = (sizes, m) => sizes.find((s) => s.k === `${m.count}|${m.r.section.type}|${m.r.section.name}`);
 // plate members with their size colour, for the plan, the legend and the 3D view
 // how a span was analysed (user 2026-12-14 "ผมจะรู้ได้ไงว่าโปรแกรมคิดช่วงเดียว หรือต่อเนื่อง")
-export const calcText = (m) => m.truss ? "โครงถัก ช่วงเดี่ยว" : m.r?.cant ? "ยื่น (ปลายอิสระ)" : m.run && m.run.n > 1 ? `ต่อเนื่อง ${m.run.tags.join("–")} (ช่วง ${m.run.j + 1}/${m.run.n}) · เหล็กขนาดเดียวทั้งแนว` : m.r?.mode === "beam" ? "วางบนคาน คสล." : "ช่วงเดี่ยว (wL²/8)";
-export const calcShort = (m) => m.truss ? "ถัก" : m.r?.cant ? "ยื่น" : m.run && m.run.n > 1 ? `ต่อเนื่อง ${m.run.j + 1}/${m.run.n}` : m.r?.mode === "beam" ? "บนคาน" : "ช่วงเดี่ยว";
+export const calcText = (m) => m.truss ? "โครงถัก ช่วงเดี่ยว" : m.restsOnTag ? `ช่วงเดี่ยว (wL²/8) · ปลายวางบนปลายอะเสยื่น ${m.restsOnTag} (มุมไม่มีเสา)` : m.r?.cant ? "ยื่น (ปลายอิสระ)" : m.run && m.run.n > 1 ? `ต่อเนื่อง ${m.run.tags.join("–")} (ช่วง ${m.run.j + 1}/${m.run.n}) · เหล็กขนาดเดียวทั้งแนว` : m.r?.mode === "beam" ? "วางบนคาน คสล." : "ช่วงเดี่ยว (wL²/8)";
+export const calcShort = (m) => m.truss ? "ถัก" : m.restsOnTag ? `วางบน ${m.restsOnTag}` : m.r?.cant ? "ยื่น" : m.run && m.run.n > 1 ? `ต่อเนื่อง ${m.run.j + 1}/${m.run.n}` : m.r?.mode === "beam" ? "บนคาน" : "ช่วงเดี่ยว";
 export const setJoints = (d, setD, keys, v) => { const o = { ...(d.plateJoint ?? {}) }; for (const k of keys) { if (v) o[k] = v; else delete o[k]; } setD("plateJoint", o); };
 
 export const platesOf = (dz) => {

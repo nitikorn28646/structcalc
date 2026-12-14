@@ -400,7 +400,7 @@ export function designRoof(g, fr, roof, d) {
       const nCol = cuts.filter((t) => hasCol(t)).length;
       cuts.slice(1).forEach((t, j) => {
         const t0 = cuts[j], free = nCol > 0 ? (t0 === 0 && !hasCol(0) ? "p" : t === 1 && !hasCol(1) ? "q" : null) : null;
-        aSpans.push({ line: i, id: `plate-${i + 1}-${j + 1}`, label: `${free ? "อะเสยื่น" : "อะเส"} เส้น ${i + 1}${cuts.length > 2 ? ` ช่วง ${j + 1}/${cuts.length - 1}` : ""}`, p: P(t0), q: P(t), L: (t - t0) * L, free, loads: [] });
+        aSpans.push({ line: i, id: `plate-${i + 1}-${j + 1}`, label: `${free ? "อะเสยื่น" : "อะเส"} เส้น ${i + 1}${cuts.length > 2 ? ` ช่วง ${j + 1}/${cuts.length - 1}` : ""}`, p: P(t0), q: P(t), L: (t - t0) * L, free, loads: [], nCol, nSpan: cuts.length - 1 });
       });
     });
   } else {
@@ -623,9 +623,29 @@ export function designRoof(g, fr, roof, d) {
       for (const l of sp.loads.filter((x) => x.P > 0)) bearDirect.push({ p: lerp(sp.p, sp.q, l.a / sp.L).slice(0, 2), P: l.P, from: l.from });
     }
   }
+  // two cantilever plates meeting tip to tip at a corner with no column (user 2026-12-14: "A5 ไม่ใช่อะเสยื่น มันวางบนอะเสยื่น A6"): the plate on a
+  // line with more columns (tie: the shorter cantilever) carries the other — the carried plate (a one-span line, column at its other end) becomes a
+  // simple span column → carrier tip, its tip reaction (rafter load + point loads + own weight, estimated with the heaviest plate type) a point load at
+  // the carrier's tip; nothing of it goes down at the corner. Checked after the design (warning if the real reaction is larger than the estimate).
+  const restOn = new Map();
+  if ((d.plateSupport ?? "cont") !== "rc") {
+    const tipOf = (sp) => (sp.free === "p" ? sp.p : sp.q), okA = (sp) => sp.free && !rcDirect(sp) && !onRCBeam(sp);
+    const swEst = Math.max(15, ...(d.plateTypes ?? []).map((t) => (findSection(...t.pick.split(":"))?.w ?? 0) * (t.count ?? 1)), ...(SECTIONS.C ?? []).filter((x) => x.name === d.minSec).map((x) => x.w * (d.counts?.plate ?? 2)));
+    aSpans.forEach((a, i) => { if (!okA(a) || a.nSpan !== 1 || a.nCol !== 1) return;
+      const cands = aSpans.map((b, j) => ({ b, j })).filter(({ b, j }) => j !== i && okA(b) && Math.hypot(tipOf(a)[0] - tipOf(b)[0], tipOf(a)[1] - tipOf(b)[1]) < 0.05
+        && (b.nCol > a.nCol || (b.nCol === a.nCol && (b.L < a.L - 1e-6 || (Math.abs(b.L - a.L) <= 1e-6 && j < i)))));
+      if (!cands.length || restOn.has(cands[0].j)) return;
+      const { b, j } = cands[0], w = (a.wR ?? wR) + swEst, atQ = a.free === "q";
+      const R = (w * a.L) / 2 + a.loads.reduce((t, l) => t + l.P * (atQ ? l.a : a.L - l.a) / a.L, 0);
+      const load = { P: R, a: b.free === "p" ? 0 : b.L, from: "อะเสที่วางบนปลาย", tipOf: i };
+      restOn.set(i, { k: j, est: R, atQ, load }); b.loads.push(load);
+      a.free = null; a.restsOn = j; a.label = a.label.replace("อะเสยื่น", "อะเส");
+    });
+  }
   let contLines = new Map(), aAll = aSpans.map((_, k) => k); const plate00 = members.length;
   const aAllRoot = (k) => (aAll[k] === k ? k : (aAll[k] = aAllRoot(aAll[k])));
-  for (let round = 0; round < 2; round++) {
+  let autoDone = false, tipPass = 0;
+  for (let round = 0; round < 8; round++) {
   if (round) members.splice(plate00);
   contLines = new Map();
   for (let q = plateJoints.length - 1; q >= 0; q--) if (plateJoints[q].kind === "A") plateJoints.splice(q, 1);
@@ -711,13 +731,23 @@ export function designRoof(g, fr, roof, d) {
     } else if (m.r.cont) m.bear = m.r.cant ? [{ p: (m.r.fixedEnd === "p" ? sp.p : sp.q).slice(0, 2), P: m.r.R }] : [{ p: sp.p.slice(0, 2), P: m.r.Rl }, { p: sp.q.slice(0, 2), P: m.r.Rr }];
     else if (sp.free) m.bear = [{ p: (sp.free === "p" ? sp.q : sp.p).slice(0, 2), P: m.r.R }];
     else m.bear = [{ p: sp.p.slice(0, 2), P: m.r.Rl ?? m.r.R }, { p: sp.q.slice(0, 2), P: m.r.Rr ?? m.r.R }];
+    const ro = restOn.get(k);
+    if (ro && m.bear) { m.bear = m.bear.filter((x) => Math.hypot(x.p[0] - (ro.atQ ? sp.q : sp.p)[0], x.p[1] - (ro.atQ ? sp.q : sp.p)[1]) > 0.02); m.restsOn = aSpans[ro.k].id; m.tipR = ro.atQ ? (m.r.Rr ?? m.r.R) : (m.r.Rl ?? m.r.R); m.tipEst = ro.est; }
   }
-  if (round || (d.plateKind ?? "c") !== "auto") break;
+  // carried plates: re-run with the real tip reaction (own weight of the chosen section) until it matches the load put on the carrier
+  let tipAgain = false;
+  for (const [i, ro] of restOn) { const mm = members.slice(plate00).find((x) => x.id === aSpans[i].id);
+    if (mm && mm.tipR != null && Math.abs(mm.tipR - ro.load.P) > 0.5) { ro.load.P = mm.tipR; ro.est = mm.tipR; tipAgain = true; } }
+  if (tipAgain && tipPass < 4) { tipPass++; continue; }
+  if (autoDone || (d.plateKind ?? "c") !== "auto") break;
   const bad = members.slice(plate00).filter((m) => !m.truss && !m.r.ok && !m.free && !m.r.cant && d.memberTruss?.[m.id] !== false).map((m) => m.id);
   if (!bad.length) break;
-  bad.forEach((id) => autoT.add(id));
+  bad.forEach((id) => autoT.add(id)); autoDone = true;
   }
   members.filter((x) => x.group === "plate" && !x.inner).forEach((x, k) => { x.tag = `A${k + 1}`; x.edge = Number(x.id.split("-")[1]); });
+  for (const m of members) if (m.restsOn) { const c = members.find((x) => x.id === m.restsOn); if (!c) continue; m.restsOnTag = c.tag;
+    for (const l of c.loads ?? []) if (l.tipOf != null && aSpans[l.tipOf]?.id === m.id) l.from = m.tag;
+    if (m.tipR > m.tipEst + 0.5) warnings.push(`${m.tag} วางบนปลาย ${c.tag}: แรงจริง ${Math.round(m.tipR)} กก. มากกว่าที่ใช้ออกแบบ ${c.tag} (${Math.round(m.tipEst)} กก.)`); }
   { // continuous runs / joints for the plan, the card and the report; runs longer than a stock length need a moment splice (not designed)
     const byId = new Map(members.filter((x) => x.group === "plate").map((m) => [m.id, m]));
     for (const [k, cl] of contLines) { const m = byId.get(aSpans[k].id); if (m && !m.truss && m.r?.cont) m.run = { tags: cl.ks.map((kk) => byId.get(aSpans[kk].id)?.tag), j: cl.j, n: cl.ks.length, L: cl.x[cl.x.length - 1] }; }
