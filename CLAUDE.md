@@ -1119,3 +1119,10 @@ prof() now also evaluates M at every point load (Mk) — Yasothon / user plates 
 toggles, legend; PlatePick "การคิด" + "จุดต่อทั้งแนว" select; PlateTable / report column "การคิด" (+ note for long runs). Checked: B group vs an independent
 FE (reactions, M+ / M−), every cut = "span" exactly, "span" + every cont = default exactly, load down − plate weight equal in all modes. Test
 `cd web && node ../cli/platejoint-check.cjs [project.json]` (browser; Yasothon 72/72, user file 89/89 incl. 2 B runs).
+2026-12-14 (user: A7 2C150 / A8 2C100 "คิดต่อเนื่องแต่เหล็กคนละขนาด ใช่หรอ" + "เหล็กยาว ไม่ต้องเอามาเตือน"): different sections along a continuous plate are fine
+IF every span is solved with the final sections of the whole line — it was not: only 2 passes, each span solved with its neighbours' sections of the
+pass before → the moment at a shared column differed per span (A7 M− 228 / A8 320; one solve with the final sections 257). Now A lines pass until the
+sections stop changing (≤ 8); a cycle → floor = stiffest section seen (choose() skips r.skip candidates, sections only grow) until stable. B groups
+the same (≤ 8 passes until chosen = used). platejoint-check check 6: every run re-solved here once with its final sections = the reported M+ / M− /
+reactions (Yasothon 93/93, user file 131/131). User file: A7/A9 M+ 489 → 474, A8 M− 320 → 255, sections unchanged. Long-run (> stock length)
+warning and its marks REMOVED (user). The moment splice between different sections at the column is not designed (as before).

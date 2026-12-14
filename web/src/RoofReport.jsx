@@ -215,7 +215,7 @@ export function RoofReport({ roof, project , bare = false, nb = null, mark = () 
                   <thead><tr className="border-b border-gray-300 text-left">{["ช่วง", "ยาว (ม.)", "หน้าตัด", "M (กก.-ม.)", "fb/Fb", "Δ/Δall", "ผล"].map((h) => <th key={h} className="py-0.5 pr-2 font-semibold">{h}</th>)}</tr></thead>
                   <tbody>{x.members.map((m) => (
                     <tr key={m.id} className="border-b border-gray-100">
-                      <td className="py-0.5 pr-2">{m.label}</td><td className="pr-2 tabular-nums">{fmt(m.span, 2)}</td><td className="pr-2">{calcText(m)}{m.run?.long ? " *" : ""}</td><td className="pr-2">{secText(m)}</td>
+                      <td className="py-0.5 pr-2">{m.label}</td><td className="pr-2 tabular-nums">{fmt(m.span, 2)}</td><td className="pr-2">{calcText(m)}</td><td className="pr-2">{secText(m)}</td>
                       <td className="pr-2 tabular-nums">{fmt(m.r.Mx, 1)}</td><td className="pr-2 tabular-nums">{fmt(m.stress * 100, 0)}%</td>
                       <td className="pr-2 tabular-nums">{fmt(m.defl * 100, 0)}%</td><td>{res(x.label, m.r.ok)}</td>
                     </tr>))}</tbody>
@@ -244,7 +244,6 @@ export function RoofReport({ roof, project , bare = false, nb = null, mark = () 
                     <td className="pr-2 tabular-nums">{fmt(m.r.d, 2)} / {fmt(m.r.dAllow, 2)}</td><td>{res("อะเส", m.r.ok)}</td>
                   </tr>))}</tbody>
               </table>
-              {plates.some((m) => m.run?.long) && <p className="text-[9pt] text-gray-600">* แนวต่อเนื่องยาวเกินความยาวเหล็กที่มีขาย ({fmt(d?.stockLen > 0 ? d.stockLen : 6, 1)} ม.) — ต้องต่อเหล็กเต็มหน้าตัดรับโมเมนต์ที่หัวเสา (รายละเอียดรอยต่อไม่ได้ออกแบบในรายการนี้)</p>}
               {plates.some((m) => m.truss) && <TrussSection plates={plates.filter((m) => m.truss)} res={res} />}
               {(dz.plateLines ?? []).length > 0 && (<>
                 <Sub>อะเสต่อเนื่อง — น้ำหนัก แรงเฉือน และโมเมนต์ของแต่ละแนว</Sub>

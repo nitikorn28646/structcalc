@@ -259,7 +259,7 @@ export function PlateTable({ plates, d, setD, setHover, warnings = [], looseN = 
             <td className="pl-2"><i className="block h-3 w-1.5 rounded-full" style={{ background: x.color }} /></td>
             <td className="px-2 py-1"><span className="font-semibold">{x.tag}</span> <span className="text-gray-500">{x.label.replace("อะเส ", "")}</span></td>
             <td className="px-2">{fmt(x.span, 2)}</td>
-            <td className={`whitespace-nowrap px-2 text-[12px] ${x.run?.long ? "text-amber-600" : "text-gray-600"}`} title={calcText(x) + (x.run?.long ? ` · ยาวรวม ${fmt(x.run.L, 2)} ม. เกินเหล็กที่มีขาย ต้องมีรอยต่อรับโมเมนต์` : "")}>{calcShort(x)}{x.run?.long ? " ⚠" : ""}</td>
+            <td className="whitespace-nowrap px-2 text-[12px] text-gray-600" title={calcText(x)}>{calcShort(x)}</td>
             <td className="px-2 py-1"><TrussPick m={x} d={d} setD={setD} className="!w-[150px]" /></td>
             {x.truss ? <td className="px-2 py-1 text-[12px]" title={trussText(x.r.truss)}>โครงถัก ลึก {fmt(x.r.truss.shape.depth, 2)} · {x.r.truss.shape.n} ช่อง</td> : d.plateTypes?.length ? <td className="px-2 py-1"><select className={`${inputCls} !h-8 !w-[190px] !px-2 text-[12px]`} value={d.memberType?.[x.id] ?? ""}
               onChange={(e) => { const m = { ...d.memberType }; if (e.target.value === "") delete m[x.id]; else m[x.id] = Number(e.target.value); setD("memberType", m); }}>
@@ -289,8 +289,8 @@ export function PlatePick({ m, d, setD, onClose }) {
         <span className={`ml-auto rounded px-1.5 py-0.5 text-[11px] font-semibold ${ok ? "bg-green-50 text-green-700" : "bg-red-50 text-red-600"}`}>{ok ? "ผ่าน" : "ไม่ผ่าน"}</span>
         <button onClick={onClose} className="text-gray-400 hover:text-gray-700">✕</button></div>
       <div className="grid grid-cols-2 gap-x-3 gap-y-0.5 tabular-nums text-gray-600">
-        <span>การคิด</span><b className={m.run?.long ? "text-amber-600" : ""}>{calcText(m)}</b>
-        {m.run?.n > 1 && <><span>ยาวรวมทั้งแนว</span><b className={m.run.long ? "text-amber-600" : ""}>{fmt(m.run.L, 2)} ม.{m.run.long ? " ⚠ เกินเหล็กยาว" : ""}</b></>}
+        <span>การคิด</span><b>{calcText(m)}</b>
+        {m.run?.n > 1 && <><span>ยาวรวมทั้งแนว</span><b>{fmt(m.run.L, 2)} ม.</b></>}
         <span>ช่วงพาด</span><b>{fmt(m.span ?? m.len, 2)} ม.</b>
         <span>หน้าตัด</span><b>{plateText({ count: m.count, type: m.r.section.type, name: m.r.section.name })}</b>
         <span>โมเมนต์ M</span><b>{fmt(m.r.Mx ?? 0, 1)} กก.-ม.</b>
@@ -307,7 +307,6 @@ export function PlatePick({ m, d, setD, onClose }) {
           <option value="mix" disabled>กำหนดรายจุด (คลิกจุดบนแปลน)</option>
         </select>
       </div>}
-      {m.run?.long && <p className="mt-1 text-[11px] text-amber-700">แนวต่อเนื่องยาว {fmt(m.run.L, 2)} ม. เกินเหล็กที่มีขาย — ต้องต่อเหล็กรับโมเมนต์ที่หัวเสา (โปรแกรมไม่ได้ออกแบบรอยต่อ) หรือตั้งจุดต่อเป็น "ตัดต่อ"</p>}
       <div className="mt-2 grid grid-cols-[auto_1fr] items-center gap-2">
         <span className="text-gray-500">ชนิด</span>
         <TrussPick m={m} d={d} setD={setD} />

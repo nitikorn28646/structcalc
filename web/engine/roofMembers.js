@@ -42,8 +42,9 @@ const choose = (pick, run, d, useMin) => {
   const util = (x) => (x.fa !== undefined ? Math.max(x.fa / x.Fa, x.KLr / 200)
     : Math.max(Math.abs((x.fb ?? 0) / (x.Fb ?? 1)), (x.d ?? x.dy ?? 0) / (x.dAllow ?? x.dyAllow ?? 1)));
   let best = null;
-  for (const section of ok.length ? ok : all) { const r = run(section); if (r.ok) return r; if (!best || util(r) < util(best)) best = r; }
-  return best;
+  let skipped = null; // r.skip: candidate refused by the caller (continuous plates that cycled: not lighter than the section that keeps the line consistent)
+  for (const section of ok.length ? ok : all) { const r = run(section); if (r.skip) { skipped ??= r; continue; } if (r.ok) return r; if (!best || util(r) < util(best)) best = r; }
+  return best ?? skipped;
 };
 
 // Roof batten for concrete / ceramic tiles: spacing must suit the tile lap (0.30–0.33 m); strength per maker's table.
@@ -444,14 +445,16 @@ export function designRoof(g, fr, roof, d) {
         P: pts.filter((p) => p.at > x[j] - 1e-6 && p.at < x[j + 1] + 1e-6).reduce((t, p) => t + p.P, 0), ok: fb <= s0.Fb && dd <= dAllow };
     };
     const runInfo = { tags: ks.map((k) => lines[k].tag), n: ks.length, L: Lt };
-    for (let pass = 0; pass < 2; pass++) {
+    for (let pass = 0; pass < 8; pass++) { // until the sections stop changing → every piece solved with the final sections (one consistent line)
+      const used = [...chosen];
       const mems = ks.map((k, j) => { const ln = lines[k];
         addMember("plate", "plate", "plate", ln.id, `อะเสช่วงใน ${ln.tag}`, [...ln.a, g.H], [...ln.b, g.H], ln.L, run(j));
         const mem = members.pop();
         return Object.assign(mem, { tag: ln.tag, inner: true, loads: lds[j], k: ln.k, run: { ...runInfo, j }, chainKeys: bChainKeys(k) }); });
       mems.forEach((m, j) => { chosen[j] = (d.E * m.r.section.Ix * (m.r.count ?? m.count ?? 1)) / 1e4; });
       ks.forEach((k, j) => done.set(k, mems[j]));
-      if (new Set(chosen.map((v) => v.toFixed(0))).size === 1) break; // one section along the run: the uniform-EI solution is exact
+      if (pass >= 1 && chosen.every((v, j) => Math.abs(v - (used[j] ?? -1)) < 1e-6)) break;
+      if (new Set(chosen.map((v) => v.toFixed(0))).size === 1 && pass === 0) break; // one section along the run: the uniform-EI solution is exact
     }
   };
   for (let pass = 0; pass < lines.length + 1 && done.size < lines.length; pass++) {
@@ -579,6 +582,7 @@ export function designRoof(g, fr, roof, d) {
     const EIc = (d.E * section.Ix * count) / 1e4, EIs = cl.ks.map((kk, jj) => (jj === cl.j ? EIc : plateEI.get(kk) ?? EIc)), key = EIs.map((v) => v.toFixed(0)).join(",");
     if (!cl.cache.has(key)) { const L = cl.x[cl.x.length - 1], lo = solveBeam({ x: cl.x, sup: cl.sup, EI: EIs, loads: [{ a: 0, b: L, wa: cl.w, wb: cl.w }, ...cl.pts] }), un = solveBeam({ x: cl.x, sup: cl.sup, EI: EIs, loads: [{ a: 0, b: L, wa: 1, wb: 1 }] });
       cl.cache.set(key, lo.error || un.error ? null : { lo: prof(lo, EIs, cl.pts.map((p) => p.at)), un: prof(un, EIs, cl.pts.map((p) => p.at)) }); }
+    if (plateFloor.has(cl.ks[cl.j]) && EIc < plateFloor.get(cl.ks[cl.j]) - 1e-6) return { skip: true, ok: false };
     const pr = cl.cache.get(key), j = cl.j, sw = section.w * count, a = (pr ?? cl).lo[j], u = (pr ?? cl).un[j], Ls = cl.x[j + 1] - cl.x[j], cant = !cl.sup[j] || !cl.sup[j + 1];
     const s0 = simpleBeam({ ...base, section, selfW: section.w * count, transfer: cl.w, L: Ls, count }); // Fb and the section as the frozen sheet gives them
     const Ms = [...a.M.map((m, i) => m + sw * u.M[i]), ...a.Mk.map((m, i) => m + sw * u.Mk[i])], Mpos = Math.max(0, ...Ms), Mneg = Math.max(0, ...Ms.map((m) => -m)), Mx = Math.max(Mpos, Mneg);
@@ -592,10 +596,19 @@ export function designRoof(g, fr, roof, d) {
   // reactions and the posts / interior plates standing on the wall line go down where they are (points at the rafter spacing)
   // an outline edge the program put in as a wall plate (none drawn) that runs along an RC roof beam: no steel plate at all — the rafters
   // sit on the RC beam (user 2026-11-05: "ริมนอกผมไม่ได้สร้างอะเส … ให้คาน คสล รับเลย"), loads down at the rafter spacing like "rc"
-  const plateEI = new Map(), plate0 = members.length;
-  for (let pass = 0; pass < (contLines.size ? 2 : 1); pass++) {
-  if (pass === 1) { // second pass with the sections chosen in the first (F9)
-    members.slice(plate0).forEach((m) => { const kk = aSpans.findIndex((sp) => sp.id === m.id); if (kk >= 0 && m.r?.section) plateEI.set(kk, (d.E * m.r.section.Ix * (m.r.count ?? m.count ?? 1)) / 1e4); });
+  const plateEI = new Map(), plate0 = members.length; let plateCycle = false; const plateFloor = new Map();
+  // passes until the sections stop changing (2026-12-14, user: A7 2C150 / A8 2C100 "continuous but different sizes?" — after only 2 passes each span
+  // had been solved with its neighbours' sections of the pass before, so the moment at a shared column differed per span: A7 M− 228 / A8 320,
+  // one solve with the final sections 257). Stable = every span solved with the final sections of the whole line → one consistent solution.
+  const eiOf = () => { const e = new Map(); members.slice(plate0).forEach((m) => { const kk = aSpans.findIndex((sp) => sp.id === m.id); if (kk >= 0 && m.r?.section) e.set(kk, (d.E * m.r.section.Ix * (m.r.count ?? m.count ?? 1)) / 1e4); }); return e; };
+  const seenEI = [];
+  for (let pass = 0; pass < (contLines.size ? 8 : 1); pass++) {
+  if (pass >= 1) { // next pass with the sections chosen in the last (F9)
+    const e = eiOf(), key = [...e].map(([k, v]) => `${k}:${v.toFixed(0)}`).join(",");
+    if (pass >= 2 && [...contLines.keys()].every((k) => !e.has(k) || Math.abs((plateEI.get(k) ?? -1) - e.get(k)) < 1e-6)) break; // stable: last pass is consistent
+    if (plateCycle || seenEI.includes(key)) { // cycling between two sets: from now on a span's section may only get stiffer (floor = the stiffest seen)
+      plateCycle = true; for (const [k, v] of e) { const f = Math.max(v, plateFloor.get(k) ?? 0, plateEI.get(k) ?? 0); plateFloor.set(k, f); plateEI.set(k, Math.max(v, plateFloor.get(k))); } }
+    else { seenEI.push(key); e.forEach((v, k) => plateEI.set(k, v)); }
     members.splice(plate0); }
   for (const [k, sp] of (d.plateSupport ?? "cont") === "rc" ? [] : aSpans.entries()) {
     if (rcDirect(sp)) continue; // rafters straight on the RC beam (bearDirect above)
@@ -624,17 +637,10 @@ export function designRoof(g, fr, roof, d) {
   }
   members.filter((x) => x.group === "plate" && !x.inner).forEach((x, k) => { x.tag = `A${k + 1}`; x.edge = Number(x.id.split("-")[1]); });
   { // continuous runs / joints for the plan, the card and the report; runs longer than a stock length need a moment splice (not designed)
-    const byId = new Map(members.filter((x) => x.group === "plate").map((m) => [m.id, m])), stock = d.stockLen > 0 ? d.stockLen : 6;
+    const byId = new Map(members.filter((x) => x.group === "plate").map((m) => [m.id, m]));
     for (const [k, cl] of contLines) { const m = byId.get(aSpans[k].id); if (m && !m.truss && m.r?.cont) m.run = { tags: cl.ks.map((kk) => byId.get(aSpans[kk].id)?.tag), j: cl.j, n: cl.ks.length, L: cl.x[cl.x.length - 1] }; }
     for (const jt of plateJoints) jt.tags ??= jt.ids.map((id) => byId.get(id)?.tag);
     aSpans.forEach((sp, k) => { const m = byId.get(sp.id); if (m) m.chainKeys = plateJoints.filter((j) => j.kind === "A" && j.ids.some((id) => { const kk = aSpans.findIndex((x) => x.id === id); return kk >= 0 && aAllRoot(kk) === aAllRoot(k); })).map((j) => j.key); });
-    const seen = new Set();
-    for (const m of byId.values()) {
-      if (!m.run || m.run.L <= stock + 1e-6) continue;
-      m.run.long = true;
-      const key = m.run.tags.join("–"); if (seen.has(key)) continue; seen.add(key);
-      warnings.push(`อะเสคิดต่อเนื่อง ${key} ยาวรวม ${m.run.L.toFixed(2)} ม. เกินเหล็กยาว ${stock} ม. — ต้องมีรอยต่อรับโมเมนต์ (โปรแกรมไม่ได้ออกแบบรอยต่อ) หรือตั้งจุดต่อที่หัวเสาเป็น "ตัดต่อ"`);
-    }
   }
   members.push(...inner); // interior plates listed after the wall plates (B1, B2, …)
 
