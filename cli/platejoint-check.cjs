@@ -4,6 +4,7 @@
 // 3 total load sent down − plate self weight is the same in every mode (no load lost at a joint)
 // 4 interior plates (B) continuous over a column: each group's end shears = its point loads + self weight
 // 6 every continuous run = one solve with the final sections (M+, M−, reactions)
+// 7 one section along every continuous run; two spans fixed to different sections → the joint between them is cut (sizeCut)
 // 5 every member has its "การคิด": continuous members carry run {tags, j, n}, joints list their keys
 const { chromium } = require("playwright"); const fs = require("fs"); const path = require("path");
 (async () => {
@@ -33,10 +34,12 @@ const { chromium } = require("playwright"); const fs = require("fs"); const path
         P: (x.loads ?? []).filter((l) => l.P > 0).reduce((a, l) => a + l.P, 0), sw: x.r.section.w * x.count * (x.span ?? x.len), inner: !!x.inner, truss: !!x.truss, cant: !!x.r.cant })),
         cons: consistent(r.dz.members.filter((x) => x.group === "plate")),
         bear: [...r.dz.members.flatMap((q) => q.bear ?? []), ...(r.dz.bearLoose ?? []), ...(r.dz.bearDirect ?? [])].reduce((a, x) => a + (x.P ?? 0), 0), joints: r.dz.plateJoints ?? [] }; };
-    const base = run({}), keysA = base.joints.filter((j) => j.kind === "A").map((j) => j.key), keysB = base.joints.filter((j) => j.kind === "B").map((j) => j.key);
+    const base0 = run({}), r0 = base0.pl.find((x) => !x.inner && x.run && x.run.n > 1 && x.run.j === 0), r1 = r0 && base0.pl.find((x) => !x.inner && x.run && x.run.tags.join() === r0.run.tags.join() && x.run.j === 1);
+    const fix = r1 ? run((roof.design?.plateTypes ?? []).length > 1 ? { memberType: { ...(roof.design.memberType ?? {}), [r0.id]: 0, [r1.id]: 1 } } : { memberPick: { [r0.id]: "C:150x50x20x2.3", [r1.id]: "C:100x50x20x2.3" } }) : null;
+    const base = base0, keysA = base.joints.filter((j) => j.kind === "A").map((j) => j.key), keysB = base.joints.filter((j) => j.kind === "B").map((j) => j.key);
     const all = (ks, v) => Object.fromEntries(ks.map((k) => [k, v]));
     return { base, keysA, keysB, cutA: run({ plateJoint: all(keysA, "cut") }), span: run({ plateSupport: "span" }), spanCont: run({ plateSupport: "span", plateJoint: all(keysA, "cont") }),
-      bCont: run({ plateJoint: all(keysB, "cont") }) };
+      bCont: run({ plateJoint: all(keysB, "cont") }), fix, fixIds: r1 ? [r0.id, r1.id] : null };
   }, roof);
   await b.close();
   let n = 0, bad = 0; const ok = (c, msg) => { n++; if (!c) { bad++; console.log("FAIL", msg); } };
@@ -54,6 +57,12 @@ const { chromium } = require("playwright"); const fs = require("fs"); const path
     if (c.err) { ok(false, `${k} ${c.k}: ${c.err}`); continue; }
     const tol = (a, b) => Math.abs(a - b) <= Math.max(1, 0.01 * Math.abs(b));
     ok(tol(c.pMp, c.Mp) && tol(c.pMn, c.Mn) && tol(c.pRl, c.Rl) && tol(c.pRr, c.Rr), `${k} ${c.tag} (${c.k}) one solve with the final sections: M+ ${c.pMp.toFixed(1)}/${c.Mp.toFixed(1)} M− ${c.pMn.toFixed(1)}/${c.Mn.toFixed(1)} R ${c.pRl.toFixed(1)}/${c.Rl.toFixed(1)} ${c.pRr.toFixed(1)}/${c.Rr.toFixed(1)}`); }
+  // 7 one section per run
+  for (const k of ["base", "bCont", "spanCont"]) { const runs = new Map(); out[k].pl.filter((x) => x.run && x.run.n > 1 && !x.truss).forEach((x) => { const t = x.run.tags.join("-"); runs.set(t, [...(runs.get(t) ?? []), x]); });
+    for (const [t, ms] of runs) ok(new Set(ms.map((x) => `${x.sec}|${x.count}`)).size === 1, `${k} run ${t}: one section (${[...new Set(ms.map((x) => x.sec))].join(" / ")})`); }
+  if (out.fix) { const [a, c] = out.fixIds, jt = out.fix.joints.find((j) => j.ids.includes(a) && j.ids.includes(c)), A = out.fix.pl.find((x) => x.id === a), C = out.fix.pl.find((x) => x.id === c);
+    ok(jt && !jt.cont && jt.sizeCut, "fixed different sections → joint cut");
+    ok(A.sec !== C.sec && (!A.run || !C.run || A.run.tags.join() !== C.run.tags.join()), `fixed spans not in one run (${A.sec} / ${C.sec})`); }
   // labels
   for (const x of out.base.pl) { if (x.run) ok(x.run.n === x.run.tags.length && x.run.j >= 0 && x.run.j < x.run.n && x.run.tags[x.run.j] === x.tag, `run label ${x.tag}`);
     if (!x.inner && !x.truss && x.chain) ok(x.chain.every((c) => out.keysA.includes(c)), `chain keys ${x.tag}`); }

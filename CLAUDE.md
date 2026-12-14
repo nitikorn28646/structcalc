@@ -1126,3 +1126,9 @@ sections stop changing (≤ 8); a cycle → floor = stiffest section seen (choos
 the same (≤ 8 passes until chosen = used). platejoint-check check 6: every run re-solved here once with its final sections = the reported M+ / M− /
 reactions (Yasothon 93/93, user file 131/131). User file: A7/A9 M+ 489 → 474, A8 M− 320 → 255, sections unchanged. Long-run (> stock length)
 warning and its marks REMOVED (user). The moment splice between different sections at the column is not designed (as before).
+2026-12-14 (user "ถ้าเหล็กคนละขนาด มันจะไม่เป็นคานต่อเนื่อง", chose: one section per run): roofMembers lineChoose — every continuous run (A wall-plate lines,
+B interior groups) is designed as a whole: lightest section / plate type passing EVERY span with the uniform-EI solve (exact, no passes), all spans
+forced to it (addMember extra.force). Spans the engineer fixed to different sections (memberPick / memberType / memberCount) split the run there
+(splitByFix: auto spans follow the fixed one before) and that joint becomes cut (plateJoints sizeCut). Pass loop / plateFloor / choose skip removed.
+Card text "· เหล็กขนาดเดียวทั้งแนว". User file: all runs 2C125 (A7–A9 M 414/378/414). platejoint-check + check 7 (one section per run, fixed
+different → cut): Yasothon 104/104, user 147/147. E2E new house base 102.1 → 102.2 t (re-saved).
