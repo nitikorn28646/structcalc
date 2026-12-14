@@ -5,7 +5,7 @@ import { RoofSheet } from "./CheckSheets.jsx";
 import { fmt } from "./beamModel.js";
 import Drawing from "./Drawing.jsx";
 import { plateModel, plateText, roofPlanModel } from "./drawings.js";
-import { TrussElevation, platesOf } from "./PlateView.jsx";
+import { TrussElevation, calcText, platesOf } from "./PlateView.jsx";
 import { TRUSS_GROUPS, trussText } from "../engine/roofTruss.js";
 import { ROOFINGS } from "../engine/roofMembers.js";
 import { SECTION_TYPES, SYM } from "../engine/steelSections.js";
@@ -215,7 +215,7 @@ export function RoofReport({ roof, project , bare = false, nb = null, mark = () 
                   <thead><tr className="border-b border-gray-300 text-left">{["ช่วง", "ยาว (ม.)", "หน้าตัด", "M (กก.-ม.)", "fb/Fb", "Δ/Δall", "ผล"].map((h) => <th key={h} className="py-0.5 pr-2 font-semibold">{h}</th>)}</tr></thead>
                   <tbody>{x.members.map((m) => (
                     <tr key={m.id} className="border-b border-gray-100">
-                      <td className="py-0.5 pr-2">{m.label}</td><td className="pr-2 tabular-nums">{fmt(m.span, 2)}</td><td className="pr-2">{secText(m)}</td>
+                      <td className="py-0.5 pr-2">{m.label}</td><td className="pr-2 tabular-nums">{fmt(m.span, 2)}</td><td className="pr-2">{calcText(m)}{m.run?.long ? " *" : ""}</td><td className="pr-2">{secText(m)}</td>
                       <td className="pr-2 tabular-nums">{fmt(m.r.Mx, 1)}</td><td className="pr-2 tabular-nums">{fmt(m.stress * 100, 0)}%</td>
                       <td className="pr-2 tabular-nums">{fmt(m.defl * 100, 0)}%</td><td>{res(x.label, m.r.ok)}</td>
                     </tr>))}</tbody>
@@ -230,12 +230,12 @@ export function RoofReport({ roof, project , bare = false, nb = null, mark = () 
           const { plates, sizes } = platesOf(dz), wall = plates.find((m) => !m.inner), inner = plates.filter((m) => m.inner);
           return (
             <Sec n={sn(6)} chapter={!bare} th="อะเส" en="Wall plate"
-              intro={`อะเสวางบนหัวผนังรับแรงปฏิกิริยาจากจันทัน ${fmt(wall?.r.w ?? 0)} กก./ม. (รวมน้ำหนักตัวเอง) ${{ beam: `วางบนคาน คสล. ตลอดแนว รับแรงข้ามช่วงระยะพุก ${fmt(roof.design?.plateAnchor ?? 1, 2)} ม. (wL²/8)` }[roof.design?.plateSupport] ?? ((roof.design?.plateSupport ?? "cont") === "cont" ? "คิดเป็นคานต่อเนื่องผ่านเสา วิเคราะห์ด้วยวิธีสติฟเนส (EI คงที่ตลอดแนว) ตรวจโมเมนต์บวกกลางช่วง โมเมนต์ลบที่หัวเสา และระยะแอ่นจริงของแต่ละช่วง แรงปฏิกิริยาลงเสาจากคานต่อเนื่อง (ต้องต่อเชื่อมเหล็กเต็มหน้าตัดและยึดหัวเสาทุกต้น) · แนวที่มีช่วงเดียวคิดเป็นช่วงเดี่ยว wL²/8" : "คิดเป็นคานช่วงเดี่ยว wL²/8 ระหว่างเสา")} ระยะแอ่นตัวไม่เกิน L/${roof.design?.plateDefl === 240 ? 240 : 360} ส่วนอะเสช่วงใน (B…) รับดั้งเป็นแรงจุดจากอกไก่/ตะเข้ แต่ละช่วงเลือกขนาดเหล็กได้เอง แปลนแสดงรหัสช่วง (A1, A2, …) และสีตามขนาดเหล็ก`}>
+              intro={`อะเสวางบนหัวผนังรับแรงปฏิกิริยาจากจันทัน ${fmt(wall?.r.w ?? 0)} กก./ม. (รวมน้ำหนักตัวเอง) ${{ beam: `วางบนคาน คสล. ตลอดแนว รับแรงข้ามช่วงระยะพุก ${fmt(roof.design?.plateAnchor ?? 1, 2)} ม. (wL²/8)` }[roof.design?.plateSupport] ?? ((roof.design?.plateSupport ?? "cont") === "cont" ? "คิดเป็นคานต่อเนื่องผ่านเสา วิเคราะห์ด้วยวิธีสติฟเนส (EI คงที่ตลอดแนว) ตรวจโมเมนต์บวกกลางช่วง โมเมนต์ลบที่หัวเสา และระยะแอ่นจริงของแต่ละช่วง แรงปฏิกิริยาลงเสาจากคานต่อเนื่อง (ต้องต่อเชื่อมเหล็กเต็มหน้าตัดและยึดหัวเสาทุกต้น) · แนวที่มีช่วงเดียวคิดเป็นช่วงเดี่ยว wL²/8" : "คิดเป็นคานช่วงเดี่ยว wL²/8 ระหว่างเสา")}${Object.keys(d?.plateJoint ?? {}).length ? " · บางจุดต่อที่หัวเสากำหนดเองเป็นต่อเนื่อง / ตัดต่อ (อะเสช่วงในที่ต่อเนื่องผ่านเสาคิดเป็นคานต่อเนื่องเช่นกัน)" : ""} · คอลัมน์ \"การคิด\" บอกวิธีของแต่ละช่วง ระยะแอ่นตัวไม่เกิน L/${roof.design?.plateDefl === 240 ? 240 : 360} ส่วนอะเสช่วงใน (B…) รับดั้งเป็นแรงจุดจากอกไก่/ตะเข้ แต่ละช่วงเลือกขนาดเหล็กได้เอง แปลนแสดงรหัสช่วง (A1, A2, …) และสีตามขนาดเหล็ก`}>
               <Figure caption={`แปลนอะเส — ${plates.length} ช่วง · ${sizes.map((x) => plateText(x)).join(" / ")}`}>
                 <Drawing model={plateModel(g, plates, fr.posts)} className="mx-auto h-[105mm]" fontSize={10} width={640} />
               </Figure>
               <table className="mt-1 w-full border-collapse text-[9pt]">
-                <thead><tr className="border-b border-gray-300 text-left">{["ช่วง", "แนวผนัง", "ยาว (ม.)", "หน้าตัด", "M (กก.-ม.)", "fb / Fb (ksc)", "Δ / Δall (ซม.)", "ผล"].map((h) => <th key={h} className="py-0.5 pr-2 font-semibold">{h}</th>)}</tr></thead>
+                <thead><tr className="border-b border-gray-300 text-left">{["ช่วง", "แนวผนัง", "ยาว (ม.)", "การคิด", "หน้าตัด", "M (กก.-ม.)", "fb / Fb (ksc)", "Δ / Δall (ซม.)", "ผล"].map((h) => <th key={h} className="py-0.5 pr-2 font-semibold">{h}</th>)}</tr></thead>
                 <tbody>{plates.map((m) => (
                   <tr key={m.id} className="border-b border-gray-100">
                     <td className="py-0.5 pr-2 font-semibold" style={{ color: m.color }}>{m.tag}{m.typeName ? ` (${m.typeName})` : ""}</td><td className="pr-2">{m.inner ? "ช่วงใน (รับดั้ง)" : m.label.replace("อะเส ", "")}</td>
@@ -244,6 +244,7 @@ export function RoofReport({ roof, project , bare = false, nb = null, mark = () 
                     <td className="pr-2 tabular-nums">{fmt(m.r.d, 2)} / {fmt(m.r.dAllow, 2)}</td><td>{res("อะเส", m.r.ok)}</td>
                   </tr>))}</tbody>
               </table>
+              {plates.some((m) => m.run?.long) && <p className="text-[9pt] text-gray-600">* แนวต่อเนื่องยาวเกินความยาวเหล็กที่มีขาย ({fmt(d?.stockLen > 0 ? d.stockLen : 6, 1)} ม.) — ต้องต่อเหล็กเต็มหน้าตัดรับโมเมนต์ที่หัวเสา (รายละเอียดรอยต่อไม่ได้ออกแบบในรายการนี้)</p>}
               {plates.some((m) => m.truss) && <TrussSection plates={plates.filter((m) => m.truss)} res={res} />}
               {(dz.plateLines ?? []).length > 0 && (<>
                 <Sub>อะเสต่อเนื่อง — น้ำหนัก แรงเฉือน และโมเมนต์ของแต่ละแนว</Sub>

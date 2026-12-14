@@ -13,6 +13,11 @@ import { inputCls } from "./ui.jsx";
 
 const sizeOf = (sizes, m) => sizes.find((s) => s.k === `${m.count}|${m.r.section.type}|${m.r.section.name}`);
 // plate members with their size colour, for the plan, the legend and the 3D view
+// how a span was analysed (user 2026-12-14 "ผมจะรู้ได้ไงว่าโปรแกรมคิดช่วงเดียว หรือต่อเนื่อง")
+export const calcText = (m) => m.truss ? "โครงถัก ช่วงเดี่ยว" : m.r?.cant ? "ยื่น (ปลายอิสระ)" : m.run && m.run.n > 1 ? `ต่อเนื่อง ${m.run.tags.join("–")} (ช่วง ${m.run.j + 1}/${m.run.n})` : m.r?.mode === "beam" ? "วางบนคาน คสล." : "ช่วงเดี่ยว (wL²/8)";
+export const calcShort = (m) => m.truss ? "ถัก" : m.r?.cant ? "ยื่น" : m.run && m.run.n > 1 ? `ต่อเนื่อง ${m.run.j + 1}/${m.run.n}` : m.r?.mode === "beam" ? "บนคาน" : "ช่วงเดี่ยว";
+export const setJoints = (d, setD, keys, v) => { const o = { ...(d.plateJoint ?? {}) }; for (const k of keys) { if (v) o[k] = v; else delete o[k]; } setD("plateJoint", o); };
+
 export const platesOf = (dz) => {
   const plates = dz?.members.filter((x) => x.group === "plate") ?? [], sizes = plateSizes(plates);
   return { plates: plates.map((m) => ({ ...m, color: sizeOf(sizes, m).color })), sizes };
@@ -169,7 +174,7 @@ export function TrussElevation({ tr, height = 120, className = "" }) {
   );
 }
 
-export function PlatePlan({ g, plates, posts = [], loose = [], columns, hover, setHover, dark, picked = null, onPick = null }) {
+export function PlatePlan({ g, plates, posts = [], loose = [], columns, hover, setHover, dark, picked = null, onPick = null, joints = [], onJoint = null }) {
   const xs = g.eave.map((p) => p[0]), ys = g.eave.map((p) => p[1]), pad = 1.2;
   const x0 = Math.min(...xs) - pad, y0 = Math.min(...ys) - pad, w = Math.max(...xs) - x0 + pad, h = Math.max(...ys) - y0 + pad;
   // zoom (wheel, about the pointer) and pan (drag); double-click = fit (user 2026-11-04: the plan was too small to read)
@@ -221,6 +226,18 @@ export function PlatePlan({ g, plates, posts = [], loose = [], columns, hover, s
       {(columns ?? plates.filter((m) => !m.inner).flatMap((m) => [m.p, m.q])).map((p, i) => (
         <rect key={i} x={p[0] - sc * 0.4} y={Y(p[1]) - sc * 0.4} width={sc * 0.8} height={sc * 0.8} fill={dark ? "#cdd1e2" : "#1d2939"} />
       ))}
+      {joints.map((j) => { // plate joint over a column: ● continuous (bending carried through) / ┤├ cut (simple spans); click toggles
+        const x = j.p[0], y = Y(j.p[1]), r = sc * 0.75, c = j.cont ? "#0e9384" : "#f79009";
+        return (
+          <g key={j.key} className="cursor-pointer" onPointerDown={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); onJoint?.(j); }}>
+            <title>{`จุดต่อ${j.kind === "B" ? "อะเสใน" : "อะเส"} ${j.tags?.join(" / ") ?? ""} — ${j.cont ? "ต่อเนื่อง (เหล็กต่อเต็มหน้าตัดผ่านหัวเสา)" : "ตัดต่อ (คิดช่วงเดี่ยว)"}${j.set ? " · กำหนดเอง" : ""} · คลิกเพื่อสลับ`}</title>
+            <circle cx={x} cy={y} r={r * 1.35} fill="transparent" />
+            {j.cont ? <circle cx={x} cy={y} r={r * 0.7} fill={c} stroke={dark ? "#0f1222" : "#fff"} strokeWidth={sc * 0.12} />
+              : <g stroke={c} strokeWidth={sc * 0.22} fill="none"><circle cx={x} cy={y} r={r * 0.9} fill={dark ? "#0f1222" : "#fff"} strokeWidth={sc * 0.1} /><path d={`M${x - r * 0.35} ${y - r * 0.55}V${y + r * 0.55}M${x + r * 0.35} ${y - r * 0.55}V${y + r * 0.55}`} /></g>}
+            {j.set && <circle cx={x + r * 0.8} cy={y - r * 0.8} r={sc * 0.18} fill="#7a5af8" />}
+          </g>
+        );
+      })}
     </svg>
   );
 }
@@ -234,7 +251,7 @@ export function PlateTable({ plates, d, setD, setHover, warnings = [], looseN = 
     {looseN > 0 && onCarriers && <button onClick={onCarriers} className="mb-2 rounded-md bg-brand-500 px-3 py-1.5 text-[12px] font-medium text-[#fff] hover:bg-brand-600">เพิ่มอะเสรับ ({looseN} จุดที่ไม่มีอะเสรับ) — ผ่านแต่ละจุดตามแนว X / Y ที่สั้นกว่า ระหว่างอะเส/ผนัง</button>}
     <table className="w-full text-[13px] tabular-nums">
       <thead className="border-b border-gray-200"><tr>
-        {["", "ช่วง", "ยาว (ม.)", "ชนิด", "หน้าตัด", "เดี่ยว/คู่", "M (กก.-ม.)", "หน่วยแรง", "ระยะแอ่น", ""].map((t, i) => <th key={i} className={th}>{t}</th>)}
+        {["", "ช่วง", "ยาว (ม.)", "การคิด", "ชนิด", "หน้าตัด", "เดี่ยว/คู่", "M (กก.-ม.)", "หน่วยแรง", "ระยะแอ่น", ""].map((t, i) => <th key={i} className={th}>{t}</th>)}
       </tr></thead>
       <tbody>
         {plates.map((x) => (
@@ -242,6 +259,7 @@ export function PlateTable({ plates, d, setD, setHover, warnings = [], looseN = 
             <td className="pl-2"><i className="block h-3 w-1.5 rounded-full" style={{ background: x.color }} /></td>
             <td className="px-2 py-1"><span className="font-semibold">{x.tag}</span> <span className="text-gray-500">{x.label.replace("อะเส ", "")}</span></td>
             <td className="px-2">{fmt(x.span, 2)}</td>
+            <td className={`whitespace-nowrap px-2 text-[12px] ${x.run?.long ? "text-amber-600" : "text-gray-600"}`} title={calcText(x) + (x.run?.long ? ` · ยาวรวม ${fmt(x.run.L, 2)} ม. เกินเหล็กที่มีขาย ต้องมีรอยต่อรับโมเมนต์` : "")}>{calcShort(x)}{x.run?.long ? " ⚠" : ""}</td>
             <td className="px-2 py-1"><TrussPick m={x} d={d} setD={setD} className="!w-[150px]" /></td>
             {x.truss ? <td className="px-2 py-1 text-[12px]" title={trussText(x.r.truss)}>โครงถัก ลึก {fmt(x.r.truss.shape.depth, 2)} · {x.r.truss.shape.n} ช่อง</td> : d.plateTypes?.length ? <td className="px-2 py-1"><select className={`${inputCls} !h-8 !w-[190px] !px-2 text-[12px]`} value={d.memberType?.[x.id] ?? ""}
               onChange={(e) => { const m = { ...d.memberType }; if (e.target.value === "") delete m[x.id]; else m[x.id] = Number(e.target.value); setD("memberType", m); }}>
@@ -271,12 +289,25 @@ export function PlatePick({ m, d, setD, onClose }) {
         <span className={`ml-auto rounded px-1.5 py-0.5 text-[11px] font-semibold ${ok ? "bg-green-50 text-green-700" : "bg-red-50 text-red-600"}`}>{ok ? "ผ่าน" : "ไม่ผ่าน"}</span>
         <button onClick={onClose} className="text-gray-400 hover:text-gray-700">✕</button></div>
       <div className="grid grid-cols-2 gap-x-3 gap-y-0.5 tabular-nums text-gray-600">
+        <span>การคิด</span><b className={m.run?.long ? "text-amber-600" : ""}>{calcText(m)}</b>
+        {m.run?.n > 1 && <><span>ยาวรวมทั้งแนว</span><b className={m.run.long ? "text-amber-600" : ""}>{fmt(m.run.L, 2)} ม.{m.run.long ? " ⚠ เกินเหล็กยาว" : ""}</b></>}
         <span>ช่วงพาด</span><b>{fmt(m.span ?? m.len, 2)} ม.</b>
         <span>หน้าตัด</span><b>{plateText({ count: m.count, type: m.r.section.type, name: m.r.section.name })}</b>
         <span>โมเมนต์ M</span><b>{fmt(m.r.Mx ?? 0, 1)} กก.-ม.</b>
         <span>หน่วยแรง</span><b className={m.stress > 1 ? "text-red-600" : ""}>{fmt(m.stress * 100, 0)} %</b>
         <span>ระยะแอ่น</span><b className={m.defl > 1 ? "text-red-600" : ""}>{fmt(m.defl * 100, 0)} %</b>
       </div>
+      {m.chainKeys?.length > 0 && !m.truss && <div className="mt-2 grid grid-cols-[auto_1fr] items-center gap-2">
+        <span className="text-gray-500">จุดต่อทั้งแนว</span>
+        <select className={`${inputCls} !h-8 !px-2 text-[12px]`} value={(() => { const v = m.chainKeys.map((k) => d.plateJoint?.[k] ?? ""); return v.every((x) => x === v[0]) ? v[0] : "mix"; })()}
+          onChange={(e) => e.target.value !== "mix" && setJoints(d, setD, m.chainKeys, e.target.value)}>
+          <option value="">ตามค่าตั้งต้น ({m.inner ? "อะเสใน = ช่วงเดี่ยว" : (d.plateSupport ?? "cont") === "cont" ? "ต่อเนื่อง" : "ช่วงเดี่ยว"})</option>
+          <option value="cont">ต่อเนื่องผ่านหัวเสา ({m.chainKeys.length} จุด)</option>
+          <option value="cut">ตัดต่อทุกจุด (ช่วงเดี่ยว)</option>
+          <option value="mix" disabled>กำหนดรายจุด (คลิกจุดบนแปลน)</option>
+        </select>
+      </div>}
+      {m.run?.long && <p className="mt-1 text-[11px] text-amber-700">แนวต่อเนื่องยาว {fmt(m.run.L, 2)} ม. เกินเหล็กที่มีขาย — ต้องต่อเหล็กรับโมเมนต์ที่หัวเสา (โปรแกรมไม่ได้ออกแบบรอยต่อ) หรือตั้งจุดต่อเป็น "ตัดต่อ"</p>}
       <div className="mt-2 grid grid-cols-[auto_1fr] items-center gap-2">
         <span className="text-gray-500">ชนิด</span>
         <TrussPick m={m} d={d} setD={setD} />

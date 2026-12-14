@@ -370,29 +370,97 @@ export function designRoof(g, fr, roof, d) {
     if (aSpans.some((sp) => onLine(sp.p, sp.q)) || g.pts.some((a, i) => onLine(a, g.pts[(i + 1) % g.pts.length]))) { po.on = { wallLine: true }; continue; }
     po.on = null;
   }
+  // joints between collinear plates (user 2026-12-14 "ผมจะรู้ไงว่าโปรแกรมคิดช่วงเดียวหรือต่อเนื่อง"): d.plateJoint["x.xx,y.yy"] = "cont" | "cut"
+  // per joint; not set = the default (wall plates: continuous when d.plateSupport is "cont"; interior plates: cut = simple spans)
+  const jKey = (pt) => `${(Math.round(pt[0] * 100) / 100 + 0).toFixed(2)},${(Math.round(pt[1] * 100) / 100 + 0).toFixed(2)}`;
+  const jointCont = (pt, def) => { const v = d.plateJoint?.[jKey(pt)]; return v === "cont" ? true : v === "cut" ? false : def; };
+  const plateJoints = [], limP = d.plateDefl === 240 ? 240 : 360;
+  // interior plates (B): two drawn plates on one line meeting end to end AT A COLUMN may be one continuous beam over that column
+  // (the engineer sets the joint "cont"); pieces cut at a crossing rest on the main plate and stay separate
+  const ldir = (ln) => { const L = Math.hypot(ln.b[0] - ln.a[0], ln.b[1] - ln.a[1]); return [(ln.b[0] - ln.a[0]) / L, (ln.b[1] - ln.a[1]) / L]; };
+  const bPar = lines.map((_, k) => k), bRoot = (k) => (bPar[k] === k ? k : (bPar[k] = bRoot(bPar[k])));
+  const bAll = lines.map((_, k) => k), bAllRoot = (k) => (bAll[k] === k ? k : (bAll[k] = bAllRoot(bAll[k])));
+  lines.forEach((P, i) => lines.forEach((Q, j) => {
+    if (j <= i || P.k === Q.k) return;
+    const u = ldir(P), v = ldir(Q);
+    if (Math.abs(u[0] * v[1] - u[1] * v[0]) > 1e-3) return;
+    const sh = [[P.a, Q.a, P.b, Q.b], [P.a, Q.b, P.b, Q.a], [P.b, Q.a, P.a, Q.b], [P.b, Q.b, P.a, Q.a]].find(([x, y]) => Math.hypot(x[0] - y[0], x[1] - y[1]) < 0.02);
+    if (!sh) return;
+    const [pt, , oP, oQ] = sh;
+    if ((oP[0] - pt[0]) * (oQ[0] - pt[0]) + (oP[1] - pt[1]) * (oQ[1] - pt[1]) >= 0) return; // both on the same side = overlapping, not end to end
+    if (!cols.some((c) => near(c, pt)) || trussOpt(P.id, P.L, false) || trussOpt(Q.id, Q.L, false)) return;
+    const cont = jointCont(pt, false);
+    plateJoints.push({ key: jKey(pt), p: [pt[0], pt[1]], kind: "B", cont, set: d.plateJoint?.[jKey(pt)] != null, tags: [P.tag, Q.tag], ids: [P.id, Q.id] });
+    bAll[bAllRoot(j)] = bAllRoot(i);
+    if (cont) bPar[bRoot(j)] = bRoot(i);
+  }));
+  const bGroup = new Map();
+  { const by = new Map(); lines.forEach((_, k) => { const r = bRoot(k); if (!by.has(r)) by.set(r, []); by.get(r).push(k); });
+    for (const G of by.values()) if (G.length > 1) G.forEach((k) => bGroup.set(k, G)); }
+  const bChainKeys = (k) => plateJoints.filter((j) => j.kind === "B" && j.ids.some((id) => lines.findIndex((l) => l.id === id) >= 0 && bAllRoot(lines.findIndex((l) => l.id === id)) === bAllRoot(k))).map((j) => j.key);
   // interior plates, the ones resting on others first; ends inside another interior plate are point loads on it
   const done = new Map();
+  const restingOf = (k) => { const ln = lines[k]; return lines.map((o, j) => (j !== k && [o.a, o.b].some((e) => alongSeg(ln.a, ln.b, e) !== null) ? j : null)).filter((j) => j !== null); };
+  const loadsOf = (k, resting) => { const ln = lines[k]; return [
+    ...posts.filter((po) => po.on?.inner === k && po.P > 0).map((po) => ({ P: po.P, a: po.on.a, from: po.kind })),
+    ...resting.filter((j) => done.has(j)).flatMap((j) => { const o = lines[j], r = done.get(j).r;
+      return [[o.a, r.Rl], [o.b, r.Rr]].map(([e, R]) => { const a = alongSeg(ln.a, ln.b, e); return a === null ? null : { P: Math.max(0, R), a, from: o.tag }; }); }),
+  ].filter(Boolean); };
+  const designOne = (k, loads) => {
+    const ln = lines[k], tro = trussOpt(ln.id, ln.L, false);
+    if (!tro || !pushTruss("plate", ln.id, `อะเสช่วงใน ${ln.tag}`, [...ln.a, g.H], [...ln.b, g.H], ln.L, 0, loads, tro))
+      addMember("plate", "plate", "plate", ln.id, `อะเสช่วงใน ${ln.tag}`, [...ln.a, g.H], [...ln.b, g.H], ln.L,
+        (section, count) => pointBeam({ ...base, section, selfW: section.w * count, loads, L: ln.L, count }));
+    if (!tro && (d.plateKind ?? "c") === "auto" && d.memberTruss?.[ln.id] !== false && !members[members.length - 1].r.ok) {
+      const cm = members.pop();
+      if (!pushTruss("plate", ln.id, `อะเสช่วงใน ${ln.tag}`, [...ln.a, g.H], [...ln.b, g.H], ln.L, 0, loads, { ...(d.truss ?? {}) })) members.push(cm);
+    }
+    const mem = members.pop();
+    Object.assign(mem, { tag: ln.tag, inner: true, loads, k: ln.k, chainKeys: bChainKeys(k) });
+    done.set(k, mem);
+  };
+  // a continuous run of interior plates: solved with contBeam over the end supports and the columns between (point loads only + each
+  // piece's own weight by superposition); EI per piece = its candidate / chosen section (second pass with the chosen ones, as the wall plates)
+  const designGroup = (G) => {
+    const u = ldir(lines[G[0]]), o = lines[G[0]].a, tt = (pt) => (pt[0] - o[0]) * u[0] + (pt[1] - o[1]) * u[1];
+    const ks = [...G].sort((a, b) => Math.min(tt(lines[a].a), tt(lines[a].b)) - Math.min(tt(lines[b].a), tt(lines[b].b)));
+    const flip = ks.map((k) => tt(lines[k].b) < tt(lines[k].a)), x = [0];
+    ks.forEach((k) => x.push(x[x.length - 1] + lines[k].L));
+    const lds = ks.map((k) => loadsOf(k, restingOf(k))), Lt = x[x.length - 1], sup = x.map(() => true);
+    const pts = ks.flatMap((k, j) => lds[j].filter((l) => l.P > 0).map((l) => ({ at: x[j] + (flip[j] ? lines[k].L - l.a : l.a), P: l.P, from: l.from })));
+    const cache = new Map(), chosen = [];
+    const solve = (EIs) => { const key = EIs.map((v) => v.toFixed(0)).join(",");
+      if (!cache.has(key)) { const lo = solveBeam({ x, sup, EI: EIs, loads: [{ a: 0, b: Lt, wa: 0, wb: 0 }, ...pts] }), un = solveBeam({ x, sup, EI: EIs, loads: [{ a: 0, b: Lt, wa: 1, wb: 1 }] });
+        cache.set(key, lo.error || un.error ? null : { lo: prof(lo, EIs, pts.map((p) => p.at)), un: prof(un, EIs, pts.map((p) => p.at)) }); }
+      return cache.get(key); };
+    if (!solve(ks.map(() => 1))) { ks.forEach((k, j) => designOne(k, lds[j])); return; } // cannot be solved → simple spans as before
+    const run = (j) => (section, count) => {
+      const EIc = (d.E * section.Ix * count) / 1e4, EIs = ks.map((_, jj) => (jj === j ? EIc : chosen[jj] ?? EIc)), pr = solve(EIs), Ls = lines[ks[j]].L, sw = section.w * count;
+      const s0 = simpleBeam({ ...base, section, selfW: sw, transfer: 0, L: Ls, count });
+      const a = pr.lo[j], un = pr.un[j], Ms = [...a.M.map((m, i) => m + sw * un.M[i]), ...a.Mk.map((m, i) => m + sw * un.Mk[i])], Mpos = Math.max(0, ...Ms), Mneg = Math.max(0, ...Ms.map((m) => -m)), Mx = Math.max(Mpos, Mneg);
+      const dd = Math.max(...a.v.map((v, i) => Math.abs(v + sw * un.v[i]))) * 100, dAllow = (Ls * 100) / limP, fb = (Mx * 100) / (count * s0.section.Sx);
+      const R0 = a.V0 + sw * un.V0, R1 = -(a.V1 + sw * un.V1), [Rl, Rr] = flip[j] ? [R1, R0] : [R0, R1];
+      return { ...s0, w: sw, Mx, Mpos, Mneg, SxReq: (Mx * 100) / s0.Fb, fb, d: dd, dAllow, Ld: Ls, mode: "cont", Rl, Rr, R: Math.max(Rl, Rr), cont: true, cant: false,
+        P: pts.filter((p) => p.at > x[j] - 1e-6 && p.at < x[j + 1] + 1e-6).reduce((t, p) => t + p.P, 0), ok: fb <= s0.Fb && dd <= dAllow };
+    };
+    const runInfo = { tags: ks.map((k) => lines[k].tag), n: ks.length, L: Lt };
+    for (let pass = 0; pass < 2; pass++) {
+      const mems = ks.map((k, j) => { const ln = lines[k];
+        addMember("plate", "plate", "plate", ln.id, `อะเสช่วงใน ${ln.tag}`, [...ln.a, g.H], [...ln.b, g.H], ln.L, run(j));
+        const mem = members.pop();
+        return Object.assign(mem, { tag: ln.tag, inner: true, loads: lds[j], k: ln.k, run: { ...runInfo, j }, chainKeys: bChainKeys(k) }); });
+      mems.forEach((m, j) => { chosen[j] = (d.E * m.r.section.Ix * (m.r.count ?? m.count ?? 1)) / 1e4; });
+      ks.forEach((k, j) => done.set(k, mems[j]));
+      if (new Set(chosen.map((v) => v.toFixed(0))).size === 1) break; // one section along the run: the uniform-EI solution is exact
+    }
+  };
   for (let pass = 0; pass < lines.length + 1 && done.size < lines.length; pass++) {
     lines.forEach((ln, k) => {
       if (done.has(k)) return;
-      const resting = lines.map((o, j) => j !== k && [o.a, o.b].some((e) => alongSeg(ln.a, ln.b, e) !== null) ? j : null).filter((j) => j !== null);
-      if (resting.some((j) => !done.has(j)) && pass < lines.length) return; // wait for the plates that bear on this one
-      const loads = [
-        ...posts.filter((po) => po.on?.inner === k && po.P > 0).map((po) => ({ P: po.P, a: po.on.a, from: po.kind })),
-        ...resting.filter((j) => done.has(j)).flatMap((j) => { const o = lines[j], r = done.get(j).r;
-          return [[o.a, r.Rl], [o.b, r.Rr]].map(([e, R]) => { const a = alongSeg(ln.a, ln.b, e); return a === null ? null : { P: Math.max(0, R), a, from: o.tag }; }); }),
-      ].filter(Boolean);
-      const tro = trussOpt(ln.id, ln.L, false);
-      if (!tro || !pushTruss("plate", ln.id, `อะเสช่วงใน ${ln.tag}`, [...ln.a, g.H], [...ln.b, g.H], ln.L, 0, loads, tro))
-        addMember("plate", "plate", "plate", ln.id, `อะเสช่วงใน ${ln.tag}`, [...ln.a, g.H], [...ln.b, g.H], ln.L,
-          (section, count) => pointBeam({ ...base, section, selfW: section.w * count, loads, L: ln.L, count }));
-      if (!tro && (d.plateKind ?? "c") === "auto" && d.memberTruss?.[ln.id] !== false && !members[members.length - 1].r.ok) {
-        const cm = members.pop();
-        if (!pushTruss("plate", ln.id, `อะเสช่วงใน ${ln.tag}`, [...ln.a, g.H], [...ln.b, g.H], ln.L, 0, loads, { ...(d.truss ?? {}) })) members.push(cm);
-      }
-      const mem = members.pop();
-      Object.assign(mem, { tag: ln.tag, inner: true, loads, k: ln.k });
-      done.set(k, mem);
+      const G = bGroup.get(k) ?? [k];
+      const waiting = G.some((kk) => restingOf(kk).some((j) => !G.includes(j) && !done.has(j)));
+      if (waiting && pass < lines.length) return; // wait for the plates that bear on this one
+      if (G.length > 1) designGroup(G); else designOne(k, loadsOf(k, restingOf(k)));
     });
   }
   const inner = lines.map((_, k) => done.get(k)).filter(Boolean);
@@ -444,12 +512,13 @@ export function designRoof(g, fr, roof, d) {
   // section is used). Each span is checked with its own M+ (mid) / M− (over the columns), the true deflection (L/360 or L/240,
   // cantilever end 2L) and gives its end shears as the loads on the columns. Lines with fewer than 2 supports fall back to plateRun.
   const lim = d.plateDefl === 240 ? 240 : 360, wR = ra.Rwall / D;
-  const prof = (res, EIs = null) => res.el.map((el, e) => { // deflection along each element (×EI when EIs is null, EI = 1): v'' = +M/EI (v up, sagging M > 0; was −M = bent the wrong way, verification 2026-11-04), matched to the node values
+  function prof(res, EIs = null, at = []) { return res.el.map((el, e) => { // at = line positions of point loads: M there too (Mk; the 40 samples missed the peak under a point load, 2026-12-14) // deflection along each element (×EI when EIs is null, EI = 1): v'' = +M/EI (v up, sagging M > 0; was −M = bent the wrong way, verification 2026-11-04), matched to the node values
     const n = 40, h = el.L / n, I1 = [0], I2 = [0], E = EIs ? EIs[e] : 1;
     for (let i = 1; i <= n; i++) { const k0 = el.M((i - 1) * h) / E, k1 = el.M(i * h) / E; I1.push(I1[i - 1] + ((k0 + k1) / 2) * h); I2.push(I2[i - 1] + ((I1[i - 1] + I1[i]) / 2) * h); }
     const [d0, d1] = el.d, c1 = (d1 - d0 - I2[n]) / el.L;
-    return { M: Array.from({ length: n + 1 }, (_, i) => el.M(i * h)), v: I2.map((v, i) => v + d0 + c1 * i * h), V0: el.V(0), V1: el.V(el.L - 1e-9) };
-  });
+    const ks = at.map((t) => t - el.x0).filter((t) => t > -1e-9 && t < el.L + 1e-9);
+    return { M: Array.from({ length: n + 1 }, (_, i) => el.M(i * h)), Mk: ks.flatMap((t) => [el.M(Math.max(0, t - 1e-9)), el.M(Math.min(el.L, t + 1e-9))]), v: I2.map((v, i) => v + d0 + c1 * i * h), V0: el.V(0), V1: el.V(el.L - 1e-9) };
+  }); }
   const rcDirect = (sp) => (d.plateSupport ?? "cont") === "rc" || (autoPlates && onRCBeam(sp));
   const bearDirect = [...trussDown];
   {
@@ -459,13 +528,17 @@ export function designRoof(g, fr, roof, d) {
       for (const l of sp.loads.filter((x) => x.P > 0)) bearDirect.push({ p: lerp(sp.p, sp.q, l.a / sp.L).slice(0, 2), P: l.P, from: l.from });
     }
   }
-  let contLines = new Map(); const plate00 = members.length;
+  let contLines = new Map(), aAll = aSpans.map((_, k) => k); const plate00 = members.length;
+  const aAllRoot = (k) => (aAll[k] === k ? k : (aAll[k] = aAllRoot(aAll[k])));
   for (let round = 0; round < 2; round++) {
   if (round) members.splice(plate00);
   contLines = new Map();
-  if ((d.plateSupport ?? "cont") === "cont") {
+  for (let q = plateJoints.length - 1; q >= 0; q--) if (plateJoints[q].kind === "A") plateJoints.splice(q, 1);
+  const psup = d.plateSupport ?? "cont";
+  if (psup === "cont" || psup === "span") { // "span": every joint cut unless the engineer set it "cont"
     // lines = chains of collinear spans sharing an end (plates drawn column to column are one continuous plate)
     const par = aSpans.map((_, k) => k), root = (k) => (par[k] === k ? k : (par[k] = root(par[k])));
+    aAll = aSpans.map((_, k) => k);
     const dir = (sp) => { const L = Math.hypot(sp.q[0] - sp.p[0], sp.q[1] - sp.p[1]); return [(sp.q[0] - sp.p[0]) / L, (sp.q[1] - sp.p[1]) / L]; };
     const same = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) < 0.02;
     const out = (sp) => onRCBeam(sp) || trussOpt(sp.id, sp.L, sp.free); // RC-beam / truss spans are not part of a steel continuous line
@@ -473,7 +546,14 @@ export function designRoof(g, fr, roof, d) {
       if (j <= i || out(a) || out(b)) return;
       const u = dir(a), v = dir(b);
       if (Math.abs(u[0] * v[1] - u[1] * v[0]) > 1e-3) return;
-      if ([[a.p, b.p], [a.p, b.q], [a.q, b.p], [a.q, b.q]].some(([x, y]) => same(x, y))) par[root(j)] = root(i);
+      const sh = [[a.p, b.p, a.q, b.q], [a.p, b.q, a.q, b.p], [a.q, b.p, a.p, b.q], [a.q, b.q, a.p, b.p]].find(([x, y]) => same(x, y));
+      if (!sh) return;
+      const [pt, , oA, oB] = sh;
+      if ((oA[0] - pt[0]) * (oB[0] - pt[0]) + (oA[1] - pt[1]) * (oB[1] - pt[1]) >= 0) return; // overlapping, not end to end
+      const cont = jointCont(pt, psup === "cont");
+      plateJoints.push({ key: jKey(pt), p: [pt[0], pt[1]], kind: "A", cont, set: d.plateJoint?.[jKey(pt)] != null, ids: [a.id, b.id] });
+      aAll[aAllRoot(j)] = aAllRoot(i);
+      if (cont) par[root(j)] = root(i);
     }));
     const byLine = new Map(); aSpans.forEach((sp, k) => { if (out(sp)) return; const r = root(k); if (!byLine.has(r)) byLine.set(r, []); byLine.get(r).push(k); }); // spans on an RC beam are not part of a steel continuous line
     for (const [line, ks0] of byLine) {
@@ -489,7 +569,7 @@ export function designRoof(g, fr, roof, d) {
       const pts = sps.flatMap((sp, j) => sp.loads.filter((l) => l.P > 0).map((l) => ({ at: x[j] + (flip[j] ? sp.L - l.a : l.a), P: l.P, from: l.from })));
       const wL = sps[0].wR ?? wR, L = x[x.length - 1], lo = solveBeam({ x, sup, loads: [{ a: 0, b: L, wa: wL, wb: wL }, ...pts] }), un = solveBeam({ x, sup, loads: [{ a: 0, b: L, wa: 1, wb: 1 }] });
       if (lo.error || un.error) continue;
-      const line0 = { x, sup, pts, w: wL, label: sps[0].label.replace(/ ช่วง .*$/, ""), lo: prof(lo), un: prof(un), cache: new Map() };
+      const line0 = { x, sup, pts, w: wL, label: sps[0].label.replace(/ ช่วง .*$/, ""), lo: prof(lo, null, pts.map((p) => p.at)), un: prof(un, null, pts.map((p) => p.at)), cache: new Map() };
       ks.forEach((k, j) => contLines.set(k, { ...line0, ks, j, flip: flip[j] }));
     }
   }
@@ -498,10 +578,10 @@ export function designRoof(g, fr, roof, d) {
     // (plateEI; same as the candidate before that) — the moments and deflections follow the real stiffness ratios along the line
     const EIc = (d.E * section.Ix * count) / 1e4, EIs = cl.ks.map((kk, jj) => (jj === cl.j ? EIc : plateEI.get(kk) ?? EIc)), key = EIs.map((v) => v.toFixed(0)).join(",");
     if (!cl.cache.has(key)) { const L = cl.x[cl.x.length - 1], lo = solveBeam({ x: cl.x, sup: cl.sup, EI: EIs, loads: [{ a: 0, b: L, wa: cl.w, wb: cl.w }, ...cl.pts] }), un = solveBeam({ x: cl.x, sup: cl.sup, EI: EIs, loads: [{ a: 0, b: L, wa: 1, wb: 1 }] });
-      cl.cache.set(key, lo.error || un.error ? null : { lo: prof(lo, EIs), un: prof(un, EIs) }); }
+      cl.cache.set(key, lo.error || un.error ? null : { lo: prof(lo, EIs, cl.pts.map((p) => p.at)), un: prof(un, EIs, cl.pts.map((p) => p.at)) }); }
     const pr = cl.cache.get(key), j = cl.j, sw = section.w * count, a = (pr ?? cl).lo[j], u = (pr ?? cl).un[j], Ls = cl.x[j + 1] - cl.x[j], cant = !cl.sup[j] || !cl.sup[j + 1];
     const s0 = simpleBeam({ ...base, section, selfW: section.w * count, transfer: cl.w, L: Ls, count }); // Fb and the section as the frozen sheet gives them
-    const Ms = a.M.map((m, i) => m + sw * u.M[i]), Mpos = Math.max(0, ...Ms), Mneg = Math.max(0, ...Ms.map((m) => -m)), Mx = Math.max(Mpos, Mneg);
+    const Ms = [...a.M.map((m, i) => m + sw * u.M[i]), ...a.Mk.map((m, i) => m + sw * u.Mk[i])], Mpos = Math.max(0, ...Ms), Mneg = Math.max(0, ...Ms.map((m) => -m)), Mx = Math.max(Mpos, Mneg);
     const EI = (d.E * s0.section.Ix * count) / 1e4, dd = (Math.max(...a.v.map((v, i) => Math.abs(v + sw * u.v[i]))) / (pr ? 1 : EI)) * 100;
     const dAllow = ((cant ? 2 : 1) * Ls * 100) / lim, fb = (Mx * 100) / (count * s0.section.Sx);
     const R0 = a.V0 + sw * u.V0, R1 = -(a.V1 + sw * u.V1), [Rl, Rr] = cl.flip ? [R1, R0] : [R0, R1]; // Rl at the span's p, Rr at its q
@@ -543,6 +623,19 @@ export function designRoof(g, fr, roof, d) {
   bad.forEach((id) => autoT.add(id));
   }
   members.filter((x) => x.group === "plate" && !x.inner).forEach((x, k) => { x.tag = `A${k + 1}`; x.edge = Number(x.id.split("-")[1]); });
+  { // continuous runs / joints for the plan, the card and the report; runs longer than a stock length need a moment splice (not designed)
+    const byId = new Map(members.filter((x) => x.group === "plate").map((m) => [m.id, m])), stock = d.stockLen > 0 ? d.stockLen : 6;
+    for (const [k, cl] of contLines) { const m = byId.get(aSpans[k].id); if (m && !m.truss && m.r?.cont) m.run = { tags: cl.ks.map((kk) => byId.get(aSpans[kk].id)?.tag), j: cl.j, n: cl.ks.length, L: cl.x[cl.x.length - 1] }; }
+    for (const jt of plateJoints) jt.tags ??= jt.ids.map((id) => byId.get(id)?.tag);
+    aSpans.forEach((sp, k) => { const m = byId.get(sp.id); if (m) m.chainKeys = plateJoints.filter((j) => j.kind === "A" && j.ids.some((id) => { const kk = aSpans.findIndex((x) => x.id === id); return kk >= 0 && aAllRoot(kk) === aAllRoot(k); })).map((j) => j.key); });
+    const seen = new Set();
+    for (const m of byId.values()) {
+      if (!m.run || m.run.L <= stock + 1e-6) continue;
+      m.run.long = true;
+      const key = m.run.tags.join("–"); if (seen.has(key)) continue; seen.add(key);
+      warnings.push(`อะเสคิดต่อเนื่อง ${key} ยาวรวม ${m.run.L.toFixed(2)} ม. เกินเหล็กยาว ${stock} ม. — ต้องมีรอยต่อรับโมเมนต์ (โปรแกรมไม่ได้ออกแบบรอยต่อ) หรือตั้งจุดต่อที่หัวเสาเป็น "ตัดต่อ"`);
+    }
+  }
   members.push(...inner); // interior plates listed after the wall plates (B1, B2, …)
 
   // posts with nothing under them: their load goes straight down where they stand (roofLink → column / beam) — say so
@@ -625,5 +718,5 @@ export function designRoof(g, fr, roof, d) {
     plateLines.push({ label: cl.label, tags: ms.map((m) => m?.tag), x: cl.x, sup: cl.sup,
       loads: [...ms.map((m, j) => ({ a: cl.x[j], b: cl.x[j + 1], wa: m?.r.w ?? cl.w, wb: m?.r.w ?? cl.w })), ...cl.pts.map((p) => ({ at: p.at, P: p.P }))] });
   }
-  return { rows, members, warnings, loose, bearLoose, bearDirect, plateLines, trussRoof: TS ? TR : null, system: TS ? "truss" : "conventional", weight: rows.reduce((a, x) => a + x.weight, 0), ok: rows.every((x) => x.ok) };
+  return { rows, members, warnings, loose, bearLoose, bearDirect, plateLines, plateJoints, trussRoof: TS ? TR : null, system: TS ? "truss" : "conventional", weight: rows.reduce((a, x) => a + x.weight, 0), ok: rows.every((x) => x.ok) };
 }

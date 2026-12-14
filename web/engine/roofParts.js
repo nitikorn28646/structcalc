@@ -41,7 +41,7 @@ export const partPrefix = (i) => (i === 0 ? "" : `P${i + 1}:`);
 export function partDesign(d, i) {
   if (i === 0 || !d) return d;
   const pre = partPrefix(i), strip = (m) => (m ? Object.fromEntries(Object.entries(m).filter(([k]) => k.startsWith(pre)).map(([k, v]) => [k.slice(pre.length), v])) : m);
-  return { ...d, memberPick: strip(d.memberPick), memberCount: strip(d.memberCount), memberType: strip(d.memberType), plateDiv: strip(d.plateDiv), memberTruss: strip(d.memberTruss) };
+  return { ...d, memberPick: strip(d.memberPick), memberCount: strip(d.memberCount), memberType: strip(d.memberType), plateDiv: strip(d.plateDiv), memberTruss: strip(d.memberTruss), plateJoint: strip(d.plateJoint) };
 }
 // one result for the whole roof: faces / lines / members of every part together (each tagged with its part), ids / tags / labels of
 // parts 2… prefixed, totals added, ok = every part ok. runs[i] = { g, fr, dz } of part i (or { error }).
@@ -60,10 +60,12 @@ export function mergeRuns(roof, runs) {
   fr.totals = Object.fromEntries(Object.keys(main.fr.totals).map((k) => [k, okRuns.reduce((a, r) => a + (r.fr.totals[k] ?? 0), 0)]));
   fr.maxSpan = Math.max(...okRuns.map((r) => r.fr.maxSpan)); fr.maxCant = Math.max(...okRuns.map((r) => r.fr.maxCant));
   const pid = (i, id) => `${partPrefix(i)}${id}`, ptag = (i, t) => (i === 0 || !t ? t : `${i + 1}·${t}`);
-  const members = okRuns.flatMap((r) => r.dz.members.map((m) => (r.i === 0 ? { ...m, part: 0 } : { ...m, part: r.i, id: pid(r.i, m.id), tag: ptag(r.i, m.tag), label: pre(r.i, m.label) })));
+  const members = okRuns.flatMap((r) => r.dz.members.map((m) => (r.i === 0 ? { ...m, part: 0 } : { ...m, part: r.i, id: pid(r.i, m.id), tag: ptag(r.i, m.tag), label: pre(r.i, m.label),
+    ...(m.run ? { run: { ...m.run, tags: m.run.tags.map((t) => ptag(r.i, t)) } } : {}), ...(m.chainKeys ? { chainKeys: m.chainKeys.map((k) => pid(r.i, k)) } : {}) })));
   const rows = okRuns.flatMap((r) => r.dz.rows.map((x) => (r.i === 0 ? { ...x, part: 0 } : { ...x, part: r.i, label: pre(r.i, x.label), members: x.members?.map((m) => members.find((q) => q.part === r.i && q.id === pid(r.i, m.id)) ?? m) })));
   const cat = (k) => okRuns.flatMap((r) => (r.dz[k] ?? []).map((x) => (typeof x === "object" && !Array.isArray(x) ? { ...x, part: r.i } : x)));
   const dz = { ...main.dz, parts: okRuns.map((r) => r.dz), rows, members, loose: cat("loose"), bearLoose: cat("bearLoose"), bearDirect: cat("bearDirect"),
+    plateJoints: okRuns.flatMap((r) => (r.dz.plateJoints ?? []).map((j) => ({ ...j, part: r.i, key: pid(r.i, j.key), tags: j.tags?.map((t) => ptag(r.i, t)) }))),
     plateLines: okRuns.flatMap((r) => (r.dz.plateLines ?? []).map((l) => ({ ...l, label: pre(r.i, l.label), tags: l.tags?.map((t) => ptag(r.i, t)) }))),
     warnings: [...err, ...okRuns.flatMap((r) => r.dz.warnings.map((w) => pre(r.i, w)))],
     weight: okRuns.reduce((a, r) => a + r.dz.weight, 0), ok: !err.length && okRuns.every((r) => r.dz.ok) };

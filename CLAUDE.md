@@ -1109,3 +1109,13 @@ soffit only when the two lines differ by ≥ 1 cm (30 / 7.5 vs 20 / 2.5 → the 
 2026-12-04 (user "เหล็กปลอกขนาดต้องกลับตามระยะ covering ด้วย"): joint details draw ties at the cover — pier ties at coverPier, joint / column ties and
 bars (no pier) at coverCol ?? cover (were a fixed 2.5 cm in from the face). Drawing only.
 2026-12-11 (user screenshots "ตอม่อใต้คานผิด"): joint details with a pier wider than the column — the pier faces run straight up to each beam soffit and the soffit lines stop at the pier face (was: notch along the column face under the shallower beam). levelDetail lowerColumn; drawing only.
+PLATE JOINTS (2026-12-14, user "อะเส 2C100 ยาว 4.25 ผ่านได้ไง · จะรู้ได้ไงว่าโปรแกรมคิดช่วงเดียวหรือต่อเนื่อง"; A10 checked by hand: continuous 90 %, as a simple span it
+would fail): per-joint continuity `design.plateJoint {"x.xx,y.yy": "cont" | "cut"}` (multi-part keys "P2:…"). roofMembers: A joints = collinear spans end to end at
+a column (default = plateSupport "cont" → cont, "span" → cut; per joint overrides); B joints = interior plates of different drawn lines end to end at a column
+(default cut = simple as before; "cont" → designGroup: the pieces solved as one contBeam line, point loads + self weight, 2 passes with the chosen EIs, end shears
+→ bear). Members carry run {tags, j, n, L, long} + chainKeys; dz.plateJoints. Run longer than the stock length (d.stockLen ?? 6) → warning (moment splice not
+designed, or set the joint "cut"). FIX: continuous-plate M read only 40 samples per span → the peak under a point load was missed (B test 488 vs 500 kg-m);
+prof() now also evaluates M at every point load (Mk) — Yasothon / user plates unchanged. UI: อะเส plan ● ต่อเนื่อง / ┤├ ตัดต่อ (purple dot = set by hand), click
+toggles, legend; PlatePick "การคิด" + "จุดต่อทั้งแนว" select; PlateTable / report column "การคิด" (+ note for long runs). Checked: B group vs an independent
+FE (reactions, M+ / M−), every cut = "span" exactly, "span" + every cont = default exactly, load down − plate weight equal in all modes. Test
+`cd web && node ../cli/platejoint-check.cjs [project.json]` (browser; Yasothon 72/72, user file 89/89 incl. 2 B runs).
