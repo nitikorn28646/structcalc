@@ -1187,3 +1187,4 @@ PICKS WITHOUT ":" (2026-12-16, user screenshots: every roof tab "Cannot read pro
 my repair of the copied file restored quotes but not the ":" inside values: "autoC", "C150x50x20x2.3"): steelSections fixPick / fixPicks (App mergeRoof:
 design.pick, memberPick, plateTypes on every load) + roofMembers choose(): an unreadable pick falls back to automatic instead of crashing. Checked in the
 browser: the broken file, the repaired file and Yasothon — 6 roof tabs + 9 workflow steps, no error text, no console errors.
+Save OFF (2026-12-16, user "บันทึกแบบเดิมดีกว่า"): the platform downloads are org-only for the user's account → saveFile.js ENABLED = false (always the old save box), web copy republished with capabilities {} (v173).

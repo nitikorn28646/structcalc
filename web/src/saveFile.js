@@ -3,8 +3,12 @@
 // browser after one confirmation. Allowed extensions include json / html / txt / zip but NOT dxf → DXF files go inside a .zip.
 // Elsewhere (dev server, own computer) claude.use is absent → null → callers keep their old path.
 
+// OFF (user 2026-12-16 "บันทึกแบบเดิมดีกว่า"): claude.ai allows these downloads only to members of the artifact owner's organization —
+// the user's account got the platform's refusal toast before the old save box. Set true to try the platform save again.
+const ENABLED = false;
 let dlP = null;
 export function platformDownloads() {
+  if (!ENABLED) return Promise.resolve(null);
   try { if (!window.claude?.use) return Promise.resolve(null); } catch { return Promise.resolve(null); }
   return (dlP ??= Promise.resolve(window.claude.use("downloads")).catch(() => null));
 }
