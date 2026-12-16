@@ -1165,3 +1165,16 @@ reaction, ≤ 4 passes), nothing goes down at the corner. Members: restsOn / res
 from = tag. User file: A5 3.5 m 2C150 cantilever NG (fb 3038, δ 5.9 cm) → simple span 2C125 (M 424, δ 0.94 / 0.97), A6 1 m tip P 484 → fb 1422 OK, δ 0.96 >
 0.56 cm (2L/360) NG with the user's fixed AS2 (2C125). Test cli/platetip-check.cjs (browser, 10/10: wL²/8, tip R, one bear, carrier M = P·1 + w/2, ΣR, column
 at the corner → no resting). The platejoint-check FAILs on the user file (A7/A8/B… "cut = span") are pre-existing (fixed memberType picks).
+PER-RAFTER LOAD PATH (2026-12-16, user "ทำเลย" after the u8 audit: roof sent 21.8 t vs 16.1 t real — the governing rafter loaded every metre of wall plate /
+สะพาน / ridge / hip, hip corners counted up to 3×): roofMembers solves EVERY real rafter (own cant + spans, continuous when rafterCont, else simple pieces) under its
+own strip (tributary = face area / Σ rafter lengths of the face; barge rafters → nearest real rafter of the face); no hold-down at rafter supports (an uplift goes to
+the nearest support: corner jacks with a few-cm back span to the hip gave ±1.5 t). Reactions land where they are: top → ridge / hip / valley / สะพาน, jack foot →
+valley, interior → สะพาน, wall seat (and tops on a "wall" edge) → the A span under it (unmatched → bearDirect + warning). Members get the equivalent UDL of their own
+reactions: Voronoi strips along the line (end strips to the line ends = UDL convention), per span / piece wEqOf = max(W/L, 8M/L² | 2M/L² cantilever); chainLine
+takes a transfer per piece (superposition of unit loads per piece); plate lines piecewise w in contRun; hips: transfer = max over pieces / cosθ, reactions from a
+continuous solve over wall / สะพาน ends / top (RvMid → the post there; duplicate hip support points removed — gave NaN). Fixed on the way (pre-existing): a ridge /
+สะพาน end with no post (gable ridge over the verge) hands its reaction to the nearest post on its line (was lost, 2 × 197 kg); posts' own weight sent down (bearDirect);
+post design P = max over every post's own load. dz.rafLoad {total, plates, lines, n} (merged over parts) → report rafter item. Load down / real: rect hip 1.018,
+gable 1.000, L 1.013, Yasothon 1.019, u7 1.010, u8 1.032 (was 1.05–1.36). u8: NG B1 B2 B4–B7 A3 → only A3 (δ), A6 (user-fixed AS2, δ), B7 (δ, 2C150 max);
+base 146.8 → 141.5 t. roof-multilevel wall-plate check now Σ own top reactions (hip apex rafters go into the hips). E2E new house 102.6 → 99.8 t. roof-loadpath /
+-rc need client files (not in the cloud) — not run.

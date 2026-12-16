@@ -32,7 +32,7 @@ const ok = (name, c, info = '') => { n++; if (!c) bad++; console.log(`${c ? 'ok 
       x.zWall = Math.max(...g2.lines.filter((l) => l.type === 'wall').flatMap((l) => [l.p[2], l.q[2]]));
       x.zExp = 3.2 + 3 * Math.tan((20 * Math.PI) / 180);
       const pm = r.dz.members.filter((q) => q.part === 1 && q.group === 'plate');
-      x.wallPlates = pm.filter((q) => q.wallTop).map((q) => ({ z: [q.p[2], q.q[2]], w: q.r.w, label: q.label, id: q.id, L: q.span }));
+      x.wallPlates = pm.filter((q) => q.wallTop).map((q) => ({ z: [q.p[2], q.q[2]], w: q.r.w, label: q.label, id: q.id, L: q.span, raf: q.rafW ?? 0 }));
       x.nTop = r.fr.parts[1].rafters.filter((q) => !q.barge).filter((q) => Math.abs(Math.max(q.p[0], q.q[0]) - 8) < 0.05 || Math.abs(Math.min(q.p[0], q.q[0]) - 8) < 0.05).length;
       x.idsPrefixed = r.dz.members.filter((q) => q.part === 1).every((q) => q.id.startsWith('P2:'));
       x.rafterRidge = r.dz.parts[1].rows.find((q) => q.key === 'rafter').r.Rridge; x.D = roof.frame.rafterSp;
@@ -64,8 +64,9 @@ const ok = (name, c, info = '') => { n++; if (!c) bad++; console.log(`${c ? 'ok 
     ok(`${x.name}: "wall" line at the top, no ridge`, x.wallLine >= 1 && x.ridge === 0, `wall ${x.wallLine} ridge ${x.ridge}`);
     ok(`${x.name}: roof top at the wall = H + run·tanθ`, Math.abs(x.zWall - x.zExp) < 1e-3, `${x.zWall.toFixed(3)} vs ${x.zExp.toFixed(3)}`);
     ok(`${x.name}: wall plates at the roof top on the wall, labelled`, x.wallPlates.length >= 1 && x.wallPlates.every((q) => q.z.every((z) => Math.abs(z - x.zExp) < 1e-3) && q.label.includes('อะเสยึดผนัง')), JSON.stringify(x.wallPlates.map((q) => q.z.map((z) => z.toFixed(2)))));
-    const wallLoad = x.wallPlates.reduce((a, q) => a + q.w * q.L, 0), need = x.rafterRidge * x.nTop;
-    ok(`${x.name}: wall plates carry every rafter ending on the wall (Σ w·L ≥ n × R top)`, x.nTop > 0 && wallLoad >= need - 1e-6, `${wallLoad.toFixed(0)} ≥ ${x.nTop} × ${x.rafterRidge.toFixed(1)} = ${need.toFixed(0)} (incl. plate weight)`);
+    // per-rafter load path (2026-12-16): each rafter ending on the wall gives its own top reaction to the wall plate (not the governing rafter's)
+    const wallLoad = x.wallPlates.reduce((a, q) => a + q.w * q.L, 0), need = x.wallPlates.reduce((a, q) => a + q.raf, 0);
+    ok(`${x.name}: wall plates carry every rafter ending on the wall (Σ w·L ≥ Σ own top reactions; at a hip apex they go into the hips)`, x.nTop > 0 && wallLoad >= need - 1e-6, `${wallLoad.toFixed(0)} ≥ ${need.toFixed(0)} (${x.nTop} rafters, incl. plate weight)`);
     ok(`${x.name}: member ids of part 2 prefixed P2:`, x.idsPrefixed);
     ok(`${x.name}: no posts drawn on the wall line`, x.posts3d === 0);
     // never less than the independent total (the governing-rafter method and plates on gable edges load conservatively)

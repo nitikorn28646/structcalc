@@ -190,6 +190,97 @@ export function designRoof(g, fr, roof, d) {
   rInt = Math.max(rInt, rIntCont); ra.RvInt = rInt; ra.RvIntCont = rIntCont;
   const lineLoad = Math.max(0, 2 * rTop) / D; // load per metre delivered by rafters to their upper end (an uplifting end adds nothing)
 
+  // PER-RAFTER LOAD PATH (user 2026-12-16 "ทำเลย" after the audit of a 6-corner house: the governing rafter's reactions on every metre of
+  // wall plate / สะพาน / ridge / hip counted the hip corners up to 3× — roof load sent down 21.8 t vs 16.1 t real). Every real rafter of the
+  // frame is solved with its own length, spans and overhang (continuous over its supports when d.rafterCont, else simple pieces) under the
+  // vertical gravity load of its own strip (tributary width = face area / Σ rafter lengths of the face, so the strips cover the roof exactly;
+  // a barge rafter's load goes to the nearest real rafter of its face). Each reaction lands where it really is — ridge / hip / valley /
+  // สะพาน line (here) or wall-plate span (further down); the members get the equivalent UDL of their own reactions (Voronoi strips along
+  // the line, same total, never less moment than the strips give). The rafter MEMBER check stays the governing rafter above.
+  const rafPts = [], rafLoose = [];
+  const segAt = (a, b, pt) => { const dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy) || 1e-9, t = ((pt[0] - a[0]) * dx + (pt[1] - a[1]) * dy) / (L * L);
+    return { t, s: t * L, L, off: Math.abs((pt[0] - a[0]) * dy - (pt[1] - a[1]) * dx) / L }; };
+  // tributary strips along a line 0..L: coincident points summed, each point spread from mid-gap to mid-gap, the end ones to the line ends ({ x0, x1, q } or a point)
+  const strips = (pts, L) => {
+    const ps = [];
+    [...pts].sort((u, v) => u.s - v.s).forEach((pt) => { const s0 = Math.min(L, Math.max(0, pt.s)), last = ps[ps.length - 1];
+      if (last && s0 - last.s < 0.02) last.P += pt.P; else ps.push({ s: s0, P: pt.P }); });
+    return ps.map((pt, i) => {
+      const gl = i ? pt.s - ps[i - 1].s : ps[1] ? ps[1].s - pt.s : D, gr = i < ps.length - 1 ? ps[i + 1].s - pt.s : i ? pt.s - ps[i - 1].s : D;
+      const x0 = i ? Math.max(0, pt.s - gl / 2) : 0, x1 = i < ps.length - 1 ? Math.min(L, pt.s + gr / 2) : L; // the end strips reach the line ends (rafter load spread over the member, as a UDL)
+      return x1 - x0 > 1e-4 ? { x0, x1, q: pt.P / (x1 - x0) } : { x0: pt.s, x1: pt.s, P: pt.P };
+    });
+  };
+  const loadIn = (it, u0, u1) => it.reduce((t, b) => t + (b.P != null ? (b.x0 >= u0 - 1e-9 && b.x0 < u1 - 1e-9 ? b.P : 0) : b.q * Math.max(0, Math.min(u1, b.x1) - Math.max(u0, b.x0))), 0);
+  // equivalent UDL on [u0, u1]: the same total and never less moment (simple span; cant = "0" | "1" = the fixed end of a cantilever)
+  const wEqOf = (it, u0, u1, cant = null) => {
+    const L = u1 - u0; if (L < 1e-6) return 0;
+    const n = 24, h = L / n, F = Array.from({ length: n }, (_, i) => loadIn(it, u0 + i * h, u0 + (i + 1) * h)), W = F.reduce((a, b) => a + b, 0);
+    if (cant) { const M = F.reduce((t, f, i) => t + f * (cant === "0" ? (i + 0.5) * h : L - (i + 0.5) * h), 0); return Math.max(0, W / L, (2 * M) / (L * L)); }
+    const RA = W - F.reduce((t, f, i) => t + f * (i + 0.5) * h, 0) / L; let M = 0;
+    for (let j = 1; j < n; j++) { let m = RA * j * h; for (let i = 0; i < j; i++) m -= F[i] * (j - i - 0.5) * h; M = Math.max(M, m); }
+    return Math.max(0, W / L, (8 * M) / (L * L));
+  };
+  const rafTargets = [];
+  if (!TS) {
+    const qS = roofing + d.live + d.extra + pu.section.w / s, areaOf = new Map(), byFace = new Map();
+    for (const f of g.faces ?? []) if (!f.gable && f.plane) areaOf.set(f.edge, (areaOf.get(f.edge) ?? 0) + f.area);
+    fr.rafters.forEach((rf, k) => { if (rf.len > 1e-3) (byFace.get(rf.face) ?? byFace.set(rf.face, []).get(rf.face)).push(k); });
+    const w = fr.rafters.map(() => 0), add = fr.rafters.map(() => 0);
+    for (const [e, ks] of byFace) { const Ls = ks.reduce((t, k) => t + fr.rafters[k].len, 0), trib = areaOf.has(e) && Ls > 0 ? areaOf.get(e) / Ls : D; ks.forEach((k) => (w[k] = qS * trib + ra.section.w)); }
+    const mid = (rf) => [(rf.p[0] + rf.q[0]) / 2, (rf.p[1] + rf.q[1]) / 2];
+    fr.rafters.forEach((rf, k) => { if (!rf.barge || rf.len <= 1e-3) return;
+      let best = -1, bd = Infinity;
+      fr.rafters.forEach((o, j) => { if (o.barge || o.face !== rf.face || o.len <= 1e-3) return; const dd = Math.hypot(mid(o)[0] - mid(rf)[0], mid(o)[1] - mid(rf)[1]); if (dd < bd) { bd = dd; best = j; } });
+      if (best >= 0) add[best] += w[k] * rf.len; else rafLoose.push({ p: mid(rf), P: w[k] * rf.len }); });
+    for (const l of g.lines) if (l.type === "ridge" || l.type === "hip" || l.type === "valley") rafTargets.push({ kind: l.type, l, a: l.p, b: l.q, pts: [] });
+    fr.supports.forEach((x, i) => rafTargets.push({ kind: "support", i, a: x.a, b: x.b, pts: [] }));
+    const pref = { top: ["ridge", "hip", "valley", "support"], low: ["valley", "hip", "support"], int: ["support", "hip", "valley", "ridge"], wall: [] };
+    const place = (p, P, role) => {
+      for (const kind of pref[role]) {
+        let best = null, bo = 0.08;
+        for (const t of rafTargets) { if (t.kind !== kind) continue; const r = segAt(t.a, t.b, p); if (r.t > -0.02 && r.t < 1.02 && r.off < bo) { bo = r.off; best = { t, s: r.s }; } }
+        if (best) { best.t.pts.push({ s: best.s, P }); return; }
+      }
+      rafPts.push({ p, P, role }); // wall-plate spans further down
+    };
+    fr.rafters.forEach((rf, k) => {
+      if (rf.barge || rf.len <= 1e-3) return;
+      const len = rf.len, wk = w[k] + add[k] / len, eave = !rf.jack, hang = eave && rf.cant > 1e-3;
+      const at = (xs) => [rf.p[0] + ((rf.q[0] - rf.p[0]) * xs) / len, rf.p[1] + ((rf.q[1] - rf.p[1]) * xs) / len];
+      const x = [0];
+      if (hang) x.push(Math.min(rf.cant, len));
+      for (const L of rf.spans ?? []) if (x[x.length - 1] + L < len + 0.02) x.push(x[x.length - 1] + L);
+      if (len - x[x.length - 1] > 0.02) x.push(len); else x[x.length - 1] = len;
+      if (x.length < 2) return;
+      const sup = x.map((_, i) => i > 0 || !hang), R = x.map(() => 0), si = sup.flatMap((v, i) => (v ? [i] : []));
+      let done = false;
+      if (d.rafterCont !== false && si.length >= 3) { // continuous rafter; a stub end span under 0.30 m is not a real support (see rInt above)
+        const sc = sup.map((v, i) => v && !(i === 0 && x[1] - x[0] < 0.3) && !(i === x.length - 1 && x[i] - x[i - 1] < 0.3));
+        if (sc.filter(Boolean).length >= 2) { const sol = solveBeam({ x, sup: sc, loads: [{ a: 0, b: len, wa: wk, wb: wk }] });
+          if (!sol.error) { sol.R.forEach((v, i) => (R[i] = v)); done = true; } }
+      }
+      if (!done) { // simple pieces between supports, the free ends hanging on the end pieces
+        if (si.length === 1) R[si[0]] = wk * len;
+        else for (let j = 0; j + 1 < si.length; j++) {
+          const A = x[si[j]], B = x[si[j + 1]], u0 = j === 0 ? 0 : A, u1 = j + 2 === si.length ? len : B, W = wk * (u1 - u0), RB = (W * ((u0 + u1) / 2 - A)) / (B - A);
+          R[si[j]] += W - RB; R[si[j + 1]] += RB;
+        }
+      }
+      // no hold-down at a rafter support (rafters sit / are screwed on; a jack near a hip corner with a back span of a few cm would pull the
+      // hip up by more than its own load): an uplift is taken by the nearest support pushing down — the total stays w·len
+      for (let i = 0; i < R.length; i++) if (R[i] < 0) { let j = -1; for (let k = 0; k < R.length; k++) if (k !== i && R[k] > 0 && (j < 0 || Math.abs(x[k] - x[i]) < Math.abs(x[j] - x[i]))) j = k;
+        if (j >= 0) { R[j] += R[i]; R[i] = 0; } }
+      R.forEach((P, i) => { if (Math.abs(P) < 1e-6) return;
+        const role = i === x.length - 1 ? "top" : i === 0 ? (eave ? "wall" : "low") : i === 1 && hang ? "wall" : "int";
+        place(at(x[i]), P, role); });
+    });
+  }
+  const tgOf = (kind, l) => rafTargets.find((t) => t.kind === kind && (t.l === l || t.i === l));
+  // equivalent UDL of one line target over its pieces (cuts = fractions of the plan length), per plan metre; the largest piece governs
+  const lineW = (t, cuts) => { if (!t) return cuts.slice(1).map(() => 0); const L = segAt(t.a, t.b, t.b).L, it = strips(t.pts, L);
+    return cuts.slice(1).map((c, j) => wEqOf(it, cuts[j] * L, c * L)); }; // per piece (between posts), each ≥ its own share
+
   // Members designed span by span: each may carry its own section ("memberPick") and single/double ("memberCount").
   const members = [];
   const lerp = (p, q, t) => p.map((v, i) => v + (q[i] - v) * t);
@@ -254,10 +345,21 @@ export function designRoof(g, fr, roof, d) {
       const low = l.p[2] <= l.q[2] ? l.p : l.q, high = low === l.p ? l.q : l.p, plan = Math.hypot(high[0] - low[0], high[1] - low[1]);
       const wallT = hits(low, high, wallSegs)[0] ?? 0, ts = [wallT, ...hits(low, high, supSegs).filter((t) => t > wallT), 1].sort((x, y) => x - y);
       const L = Math.max(...ts.slice(1).map((t, k) => (t - ts[k]) * plan)), a = wallT * plan, rise = (L + a) * ((high[2] - low[2]) / plan);
+      // the jack rafters' own reactions on this line (per-rafter path), positions from the low end; equivalent UDL per metre of slope
+      const tg = tgOf(kind, l), flip = low !== l.p, it = strips((tg?.pts ?? []).map((pt) => ({ s: flip ? plan - pt.s : pt.s, P: pt.P })), plan);
+      const secH = Math.hypot(plan, high[2] - low[2]) / plan, Wj = it.reduce((t, b) => t + (b.P ?? b.q * (b.x1 - b.x0)), 0);
+      const tr = Math.max(Wj / plan, ...(a > 1e-3 ? [wEqOf(it, 0, a, "1")] : []), ...ts.slice(1).map((t, k) => wEqOf(it, ts[k] * plan, t * plan))) / secH;
+      // vertical reactions of the real line (overhang + every span over the wall, the สะพาน ends and the top), jack strips + own weight
+      const xs = (a > 1e-3 ? [0] : []).concat(ts.map((t) => t * plan)).filter((v, k, arr) => k === 0 || v - arr[k - 1] > 1e-3), supH = xs.map((_, k) => !(a > 1e-3 && k === 0));
+      const jl = it.map((b) => (b.P != null ? { at: b.x0, P: b.P } : { a: b.x0, b: b.x1, wa: b.q, wb: b.q }));
+      const sJ = supH.filter(Boolean).length >= 2 ? solveBeam({ x: xs, sup: supH, loads: jl }) : null, sU = sJ ? solveBeam({ x: xs, sup: supH, loads: [{ a: 0, b: plan, wa: secH, wb: secH }] }) : null;
+      const iW = a > 1e-3 ? 1 : 0;
       addMember(kind, "hip", "hip", `${kind}-${i + 1}`, `${kind === "hip" ? "ตะเข้สัน" : "ตะเข้ราง"} เส้น ${i + 1}`, low, high, L,
-        (section, count) => { const r = hip({ ...base, section, selfW: section.w * count, transfer: lineLoad / 2, rise, overhang: a, run: L, count });
-          const v = overhangBeam(lineLoad / 2 + section.w * count, r.L, r.a, 1); // vertical reactions (the sheet's Rmax / Rmin are normal to the hip)
-          return { ...r, RvLow: v.Rnear, RvTop: v.Rfar }; }, { seat: lerp(low, high, wallT).slice(0, 2) });
+        (section, count) => { const r = hip({ ...base, section, selfW: section.w * count, transfer: tr, rise, overhang: a, run: L, count }), sw = section.w * count;
+          if (sJ && !sJ.error && !sU.error) { const R = sJ.R.map((v, k) => v + sw * sU.R[k]);
+            return { ...r, jackW: Wj, RvLow: R[iW], RvTop: R[R.length - 1], RvMid: R.slice(iW + 1, -1).map((P, k) => ({ p: lerp(low, high, xs[iW + 1 + k] / plan).slice(0, 2), P })) }; }
+          const v = overhangBeam(tr + sw, r.L, r.a, 1); // vertical reactions (the sheet's Rmax / Rmin are normal to the hip)
+          return { ...r, jackW: Wj, RvLow: v.Rnear, RvTop: v.Rfar }; }, { seat: lerp(low, high, wallT).slice(0, 2) });
     });
   }
 
@@ -305,7 +407,8 @@ export function designRoof(g, fr, roof, d) {
   const chainLine = (group, idBase, label, tagBase, P, cuts, Lline, transfer, simpleRun) => {
     const n = cuts.length - 1, ids = cuts.slice(1).map((_, j) => `${idBase}-${j + 1}`), Ls = cuts.slice(1).map((t, j) => (t - cuts[j]) * Lline);
     const lab = (j) => (n > 1 ? `${label} ช่วง ${j + 1}/${n}` : label), tag = (j) => (n > 1 ? `${tagBase}/${j + 1}` : tagBase);
-    const one = (j) => addMember(group, group, group, ids[j], lab(j), P(cuts[j]), P(cuts[j + 1]), Ls[j], (section, count) => simpleRun(section, count, Ls[j]));
+    const one = (j) => addMember(group, group, group, ids[j], lab(j), P(cuts[j]), P(cuts[j + 1]), Ls[j], (section, count) => simpleRun(section, count, Ls[j], j));
+    const trs = Array.isArray(transfer) ? transfer : Ls.map(() => transfer); // transfer per piece (per-rafter loads)
     const runs = [[0]];
     for (let j = 1; j < n; j++) {
       const pt = P(cuts[j]), cont = jointCont(pt, true);
@@ -319,11 +422,14 @@ export function designRoof(g, fr, roof, d) {
       const x = [0]; sg.forEach((j) => x.push(x[x.length - 1] + Ls[j]));
       const res = solveBeam({ x, sup: x.map(() => true), loads: [{ a: 0, b: x[x.length - 1], wa: 1, wb: 1 }] });
       if (res.error) { sg.forEach(one); continue; }
-      const un = prof(res);
+      // superposition: unit UDL on every piece (its own transfer) + unit UDL on the whole run (own weight)
+      const un = prof(res), unK = sg.map((_, k) => prof(solveBeam({ x, sup: x.map(() => true), loads: [{ a: x[k], b: x[k + 1], wa: 1, wb: 1 }] })));
       const run = (i) => (section, count) => {
-        const Li = Ls[sg[i]], s0 = simpleRun(section, count, Li), w = s0.w, u = un[i], EI = (d.E * s0.section.Ix * count) / 1e4;
-        const Mpos = Math.max(0, ...u.M) * w, Mneg = Math.max(0, ...u.M.map((m) => -m)) * w, Mx = Math.max(Mpos, Mneg);
-        const dd = (Math.max(...u.v.map(Math.abs)) * w / EI) * 100, fb = (Mx * 100) / (count * s0.section.Sx), Rl = u.V0 * w, Rr = -u.V1 * w;
+        const Li = Ls[sg[i]], s0 = simpleRun(section, count, Li, sg[i]), sw = section.w * count, EI = (d.E * s0.section.Ix * count) / 1e4;
+        const mix = (f) => un[i][f].map((v, q) => sw * v + sg.reduce((t, jj, k) => t + trs[jj] * unK[k][i][f][q], 0));
+        const u = { M: mix("M"), v: mix("v"), V0: sw * un[i].V0 + sg.reduce((t, jj, k) => t + trs[jj] * unK[k][i].V0, 0), V1: sw * un[i].V1 + sg.reduce((t, jj, k) => t + trs[jj] * unK[k][i].V1, 0) };
+        const Mpos = Math.max(0, ...u.M), Mneg = Math.max(0, ...u.M.map((m) => -m)), Mx = Math.max(Mpos, Mneg);
+        const dd = (Math.max(...u.v.map(Math.abs)) / EI) * 100, fb = (Mx * 100) / (count * s0.section.Sx), Rl = u.V0, Rr = -u.V1;
         return { ...s0, Mx, Mpos, Mneg, SxReq: (Mx * 100) / s0.Fb, fb, d: dd, Ld: Li, mode: "cont", Rl, Rr, R: Math.max(Rl, Rr), cont: true, cant: false, ok: fb <= s0.Fb && dd <= s0.dAllow };
       };
       const force = lineChoose(sg.map((j) => ids[j]), (sec, c) => sg.map((_, i) => run(i)(sec, c)), group);
@@ -338,10 +444,10 @@ export function designRoof(g, fr, roof, d) {
   const warnings0 = [];
   // ridge: rafters from both sides, spans between posts
   // self weight of a double member (2C) = 2 × one C (user check 2026-11-04: it was counted once; the sheet formulas are unchanged)
-  const ridgeRun = (section, count, L) => simpleBeam({ ...base, section, selfW: section.w * count, transfer: lineLoad, L, count });
+  const ridgeRun = (tr) => (section, count, L, j = 0) => simpleBeam({ ...base, section, selfW: section.w * count, transfer: tr[j] ?? 0, L, count });
   g.lines.filter((l) => !TS && l.type === "ridge").forEach((l, i) => {
     const Lr = Math.hypot(l.q[0] - l.p[0], l.q[1] - l.p[1]), Pr = (t) => l.p.map((v, k) => v + (l.q[k] - v) * t);
-    if (!roof.dang) { const n = Math.max(1, Math.ceil(Lr / roof.frame.postSp - 1e-9)); return chainLine("ridge", `ridge-${i + 1}`, `อกไก่ เส้น ${i + 1}`, `R${i + 1}`, Pr, Array.from({ length: n + 1 }, (_, k) => k / n), Lr, lineLoad, ridgeRun); }
+    if (!roof.dang) { const n = Math.max(1, Math.ceil(Lr / roof.frame.postSp - 1e-9)), c = Array.from({ length: n + 1 }, (_, k) => k / n), tr = lineW(tgOf("ridge", l), c); return chainLine("ridge", `ridge-${i + 1}`, `อกไก่ เส้น ${i + 1}`, `R${i + 1}`, Pr, c, Lr, tr, ridgeRun(tr)); }
     // ดั้ง placed by the user: the ridge spans between the ดั้ง standing on it
     const L = Math.hypot(l.q[0] - l.p[0], l.q[1] - l.p[1]);
     const cuts = [0, ...roof.dang.map(([x, y]) => {
@@ -349,22 +455,25 @@ export function designRoof(g, fr, roof, d) {
       const off = Math.abs((x - l.p[0]) * (l.q[1] - l.p[1]) - (y - l.p[1]) * (l.q[0] - l.p[0])) / L;
       return t > 0.01 && t < 0.99 && off < 0.05 ? t : null;
     }).filter((t) => t !== null).sort((a, b) => a - b), 1];
-    chainLine("ridge", `ridge-${i + 1}`, `อกไก่ เส้น ${i + 1}`, `R${i + 1}`, Pr, cuts, L, lineLoad, ridgeRun);
+    const tr = lineW(tgOf("ridge", l), cuts);
+    chainLine("ridge", `ridge-${i + 1}`, `อกไก่ เส้น ${i + 1}`, `R${i + 1}`, Pr, cuts, L, tr, ridgeRun(tr));
   });
 
   // supports (สะพาน): interior rafter reaction ≈ w × span per rafter, spread over the rafter spacing; spans between ตุ๊กตา
   const supWarn = []; // (the warnings list starts further down)
-  const supRun = (section, count, L) => simpleBeam({ ...base, section, selfW: section.w * count, transfer: rInt / D, L, count });
+  const supRun = (tr) => (section, count, L, j = 0) => simpleBeam({ ...base, section, selfW: section.w * count, transfer: tr[j] ?? 0, L, count });
   (TS ? [] : fr.supports).forEach((x, i) => {
     if (!roof.dang) { const a0 = [...x.a, x.za], b0 = [...x.b, x.zb], L0 = Math.hypot(b0[0] - a0[0], b0[1] - a0[1]), n = Math.max(1, Math.ceil(L0 / roof.frame.postSp - 1e-9));
-      return chainLine("support", `support-${i + 1}`, `สะพาน S${i + 1}`, `S${i + 1}`, (t) => lerp(a0, b0, t), Array.from({ length: n + 1 }, (_, k) => k / n), L0, rInt / D, supRun); }
+      const c = Array.from({ length: n + 1 }, (_, k) => k / n), tr = lineW(tgOf("support", i), c);
+      return chainLine("support", `support-${i + 1}`, `สะพาน S${i + 1}`, `S${i + 1}`, (t) => lerp(a0, b0, t), c, L0, tr, supRun(tr)); }
     // posts placed by the engineer: the support spans between the ดั้ง / ตุ๊กตา on its line (its ends need one each)
     const a = [...x.a, x.za], b = [...x.b, x.zb], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
     const ts = roof.dang.map(([px, py]) => { const t = ((px - a[0]) * (b[0] - a[0]) + (py - a[1]) * (b[1] - a[1])) / (L * L), off = Math.abs((px - a[0]) * (b[1] - a[1]) - (py - a[1]) * (b[0] - a[0])) / L; return off < 0.05 && t > -0.01 && t < 1.01 ? Math.min(1, Math.max(0, t)) : null; }).filter((t) => t !== null);
     const ends = [ts.some((t) => t < 0.01), ts.some((t) => t > 0.99)];
     if (!ends[0] || !ends[1]) supWarn.push(`สะพาน S${i + 1}: ปลาย${!ends[0] && !ends[1] ? "ทั้งสองข้าง" : !ends[0] ? "ต้น" : "ท้าย"}ไม่มีดั้ง/ตุ๊กตารับ — วางดั้งที่ปลายสะพาน (เครื่องมือ "ดั้ง")`);
     const cuts = [...new Set([0, ...ts.filter((t) => t > 0.01 && t < 0.99), 1])].sort((p, q) => p - q), P = (t) => a.map((v, k) => v + (b[k] - v) * t);
-    chainLine("support", `support-${i + 1}`, `สะพาน S${i + 1}`, `S${i + 1}`, P, cuts, L, rInt / D, supRun);
+    const tr = lineW(tgOf("support", i), cuts);
+    chainLine("support", `support-${i + 1}`, `สะพาน S${i + 1}`, `S${i + 1}`, P, cuts, L, tr, supRun(tr));
   });
 
   // Plates bearing on plates (user 2026-11-03: "ทั้งคานทั้งอะเส"): every post (ดั้ง / ตุ๊กตา) and every end of an interior plate
@@ -373,7 +482,8 @@ export function designRoof(g, fr, roof, d) {
   const warnings = [...supWarn, ...warnings0, ...(TR?.error ? [`ระบบโครงถัก: ${TR.error} — คำนวณแบบโครงหลังคาธรรมดาแทน`] : []), ...(TS ? TR.warnings : [])], near = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) < 0.05;
   const postLoad = (pt) => members.reduce((t, x) => t
     + ((x.group === "ridge" || x.group === "support") ? (near(x.p, pt) ? Math.max(0, x.r.Rl ?? x.r.R) : 0) + (near(x.q, pt) ? Math.max(0, x.r.Rr ?? x.r.R) : 0) : 0) // continuous: the end's own reaction (an uplifted end adds nothing)
-    + ((x.group === "hip" || x.group === "valley") && near(x.q, pt) ? Math.max(0, x.r.RvTop ?? x.r.Rmin) : 0), 0); // an uplifting hip end adds nothing
+    + ((x.group === "hip" || x.group === "valley") && near(x.q, pt) ? Math.max(0, x.r.RvTop ?? x.r.Rmin) : 0) // an uplifting hip end adds nothing
+    + ((x.group === "hip" || x.group === "valley") ? (x.r.RvMid ?? []).filter((v) => near(v.p, pt)).reduce((t, v) => t + Math.max(0, v.P), 0) : 0), 0); // hip resting on a สะพาน end / ตุ๊กตา
   const alongSeg = (a, b, pt, tol = 0.15) => { // position (m from a) of a point lying inside segment a-b, else null
     const L = Math.hypot(b[0] - a[0], b[1] - a[1]), t = ((pt[0] - a[0]) * (b[0] - a[0]) + (pt[1] - a[1]) * (b[1] - a[1])) / (L * L);
     const off = Math.abs((pt[0] - a[0]) * (b[1] - a[1]) - (pt[1] - a[1]) * (b[0] - a[0])) / L;
@@ -418,8 +528,28 @@ export function designRoof(g, fr, roof, d) {
     return t > -0.01 && t < 1.01 && Math.abs((pt[0] - sp.p[0]) * (sp.q[1] - sp.p[1]) - (pt[1] - sp.p[1]) * (sp.q[0] - sp.p[0])) / L < 0.05; };
   for (const sp of TS ? [] : aSpans) { const k = wallK(sp); if (k === undefined) continue;
     const nR = fr.rafters.filter((r) => onSpan(sp, r.q[2] >= r.p[2] ? r.q : r.p)).length, z = Math.max(...Array.from({ length: 21 }, (_, i) => wallTopZ(g, k, lerp(sp.p, sp.q, i / 20))));
-    sp.top = true; sp.wR = (Math.max(0, rTop) * nR) / Math.max(sp.L, 1e-6); sp.p = [sp.p[0], sp.p[1], z]; sp.q = [sp.q[0], sp.q[1], z];
+    sp.top = true; sp.wR = (Math.max(0, rTop) * nR) / Math.max(sp.L, 1e-6); sp.p = [sp.p[0], sp.p[1], z]; sp.q = [sp.q[0], sp.q[1], z]; // (replaced by the per-rafter loads below)
     sp.label = sp.label.replace(/^อะเส/, "อะเสยึดผนัง"); }
+  // per-rafter path: the rafter reactions left over (wall seats, tops on a wall edge) land on the wall-plate span they stand on; each span gets
+  // the equivalent UDL of its own reactions (sp.wR; cantilever spans about their column), sp.raf keeps the points (rc spans send them as they are)
+  if (!TS) {
+    for (const sp of aSpans) { sp.wR = 0; sp.raf = []; }
+    for (const pt of rafPts) {
+      let best = null, bo = 0.08;
+      for (const sp of aSpans) { const r = segAt(sp.p, sp.q, pt.p); if (r.t > -0.005 && r.t < 1.005 && r.off < bo - 1e-9) { bo = r.off; best = { sp, s: Math.min(sp.L, Math.max(0, r.s)) }; } }
+      if (best) best.sp.raf.push({ s: best.s, P: pt.P, p: pt.p }); else rafLoose.push(pt);
+    }
+    // strips along the whole drawn line (a rafter next to a column feeds both spans), each span its own window
+    const byLine = new Map(); aSpans.forEach((sp) => (byLine.get(sp.line) ?? byLine.set(sp.line, []).get(sp.line)).push(sp));
+    for (const sps of byLine.values()) {
+      const o = sps[0].p, L0 = Math.hypot(sps[0].q[0] - o[0], sps[0].q[1] - o[1]) || 1, u = [(sps[0].q[0] - o[0]) / L0, (sps[0].q[1] - o[1]) / L0];
+      const pr = (pt) => (pt[0] - o[0]) * u[0] + (pt[1] - o[1]) * u[1], ends = sps.flatMap((sp) => [pr(sp.p), pr(sp.q)]), lo = Math.min(...ends), hi = Math.max(...ends);
+      const it = strips(sps.flatMap((sp) => sp.raf.map((x) => ({ s: pr(x.p) - lo, P: x.P }))), hi - lo);
+      for (const sp of sps) { const a = pr(sp.p) - lo, b = pr(sp.q) - lo, u0 = Math.min(a, b), u1 = Math.max(a, b);
+        const fixedEnd = sp.free === "p" ? (b > a ? "1" : "0") : sp.free === "q" ? (a > b ? "1" : "0") : null;
+        sp.wR = wEqOf(it, u0, u1, fixedEnd); sp.rafW = sp.raf.reduce((t, x) => t + x.P, 0); }
+    }
+  }
   // trussed roof: no uniform rafter load on the wall plates — each truss end is a point load on the span it stands on;
   // ends on a span end (column / corner) or on no span go straight down (trussDown → bearDirect)
   const trussDown = [];
@@ -459,6 +589,16 @@ export function designRoof(g, fr, roof, d) {
   for (const c of crossings) warnings.push(`อะเสช่วงใน B${c.main + 1} กับ B${c.sec + 1} ตัดกันที่ (${c.p[0].toFixed(2)}, ${c.p[1].toFixed(2)}) ไม่มีเสา — คิด B${c.sec + 1} (ช่วงยาวกว่า) วางบน B${c.main + 1}`);
   // posts with their loads, each on the first plate found under it: interior plate → wall-plate span → column / wall line
   const posts = (TS ? [] : fr.posts).filter((pt) => pt.kind === "ดั้ง" || pt.kind === "ตุ๊กตา").map((pt) => ({ ...pt, pp: [pt.x, pt.y], P: postLoad([pt.x, pt.y]) }));
+  // a ridge / สะพาน end with no post under it (a gable ridge running out over the verge, the post on the gable wall) hands its reaction to the
+  // nearest post on the same line (found by the per-rafter audit 2026-12-16: 2 × 197 kg of a gable roof went nowhere); none → warning, straight down
+  const orphan = [];
+  for (const x of members) if (x.group === "ridge" || x.group === "support") for (const [pt, R] of [[x.p, x.r.Rl ?? x.r.R], [x.q, x.r.Rr ?? x.r.R]]) {
+    if (!(R > 0) || posts.some((po) => near(po.pp, pt)) || members.some((y) => y !== x && (y.group === "ridge" || y.group === "support") && (near(y.p, pt) || near(y.q, pt)))) continue;
+    const L = Math.hypot(x.q[0] - x.p[0], x.q[1] - x.p[1]), u = [(x.q[0] - x.p[0]) / L, (x.q[1] - x.p[1]) / L];
+    const cand = posts.filter((po) => Math.abs((po.x - pt[0]) * u[1] - (po.y - pt[1]) * u[0]) < 0.05 && Math.hypot(po.x - pt[0], po.y - pt[1]) <= L + 0.05)
+      .sort((a, b) => Math.hypot(a.x - pt[0], a.y - pt[1]) - Math.hypot(b.x - pt[0], b.y - pt[1]));
+    if (cand.length) cand[0].P += R; else orphan.push({ p: [pt[0], pt[1]], P: R, from: x.label });
+  }
   for (const po of posts) {
     const li = lines.findIndex((ln) => alongSeg(ln.a, ln.b, po.pp) !== null);
     if (li >= 0) { po.on = { inner: li, a: alongSeg(lines[li].a, lines[li].b, po.pp) }; continue; }
@@ -612,14 +752,18 @@ export function designRoof(g, fr, roof, d) {
     return { M: Array.from({ length: n + 1 }, (_, i) => el.M(i * h)), Mk: ks.flatMap((t) => [el.M(Math.max(0, t - 1e-9)), el.M(Math.min(el.L, t + 1e-9))]), v: I2.map((v, i) => v + d0 + c1 * i * h), V0: el.V(0), V1: el.V(el.L - 1e-9) };
   }); }
   const rcDirect = (sp) => (d.plateSupport ?? "cont") === "rc" || (autoPlates && onRCBeam(sp));
-  const bearDirect = [...trussDown];
+  const bearDirect = [...trussDown, ...orphan];
+  if (orphan.length) warnings.push(`ปลาย${[...new Set(orphan.map((o) => o.from))].join(", ")} ไม่มีดั้ง/ตุ๊กตารับ (${Math.round(orphan.reduce((t, o) => t + o.P, 0))} กก. ส่งลงตรงจุดนั้น) — วางดั้งที่ปลาย`);
   // hip / valley low end (audit 2026-12-14): its seat on the wall corner carries the hip's own lower reaction (jack tops + overhang) — it went
   // nowhere before; straight down at the corner (a column there, else roofLink snaps it to the nearest column / beam)
   for (const x of members) if ((x.group === "hip" || x.group === "valley") && x.seat && x.r.RvLow > 0) bearDirect.push({ p: x.seat, P: x.r.RvLow, from: x.label });
+  if (rafLoose.length) { const W = rafLoose.reduce((t, x) => t + x.P, 0); for (const x of rafLoose) bearDirect.push({ p: x.p, P: x.P, from: "จันทัน (ไม่มีอะเส/สะพานรับ)" });
+    if (W > 1) warnings.push(`จันทัน ${rafLoose.length} จุด (${Math.round(W)} กก.) ไม่ได้วางบนอะเส / สะพาน / ตะเข้ — ส่งลงตรงจุดนั้น (เสา / คานที่ใกล้ที่สุด) ให้ตรวจว่าเขียนอะเสครบทุกขอบหรือไม่`); }
   {
     for (const sp of aSpans.filter(rcDirect)) {
-      const n = Math.max(1, Math.round(sp.L / D)), W = (sp.wR ?? wR) * sp.L;
-      for (let i = 0; i < n; i++) bearDirect.push({ p: lerp(sp.p, sp.q, (i + 0.5) / n).slice(0, 2), P: W / n, from: "จันทัน" });
+      if (sp.raf) for (const x of sp.raf) bearDirect.push({ p: x.p, P: x.P, from: "จันทัน" });
+      else { const n = Math.max(1, Math.round(sp.L / D)), W = (sp.wR ?? wR) * sp.L;
+        for (let i = 0; i < n; i++) bearDirect.push({ p: lerp(sp.p, sp.q, (i + 0.5) / n).slice(0, 2), P: W / n, from: "จันทัน" }); }
       for (const l of sp.loads.filter((x) => x.P > 0)) bearDirect.push({ p: lerp(sp.p, sp.q, l.a / sp.L).slice(0, 2), P: l.P, from: l.from });
     }
   }
@@ -684,9 +828,10 @@ export function designRoof(g, fr, roof, d) {
       const sup = x.map((_, i) => !((i === 0 && freeAt(0, "start")) || (i === x.length - 1 && freeAt(sps.length - 1, "end"))));
       if (sup.filter(Boolean).length < 2 || sps.length < 2) continue;
       const pts = sps.flatMap((sp, j) => sp.loads.filter((l) => l.P > 0).map((l) => ({ at: x[j] + (flip[j] ? sp.L - l.a : l.a), P: l.P, from: l.from })));
-      const wL = sps[0].wR ?? wR, L = x[x.length - 1], lo = solveBeam({ x, sup, loads: [{ a: 0, b: L, wa: wL, wb: wL }, ...pts] }), un = solveBeam({ x, sup, loads: [{ a: 0, b: L, wa: 1, wb: 1 }] });
+      const ws = sps.map((sp) => sp.wR ?? wR), wl = ws.map((w, j) => ({ a: x[j], b: x[j + 1], wa: w, wb: w })), wL = ws[0], L = x[x.length - 1];
+      const lo = solveBeam({ x, sup, loads: [...wl, ...pts] }), un = solveBeam({ x, sup, loads: [{ a: 0, b: L, wa: 1, wb: 1 }] });
       if (lo.error || un.error) continue;
-      const line0 = { x, sup, pts, w: wL, label: sps[0].label.replace(/ ช่วง .*$/, ""), lo: prof(lo, null, pts.map((p) => p.at)), un: prof(un, null, pts.map((p) => p.at)), cache: new Map() };
+      const line0 = { x, sup, pts, w: wL, ws, wl, label: sps[0].label.replace(/ ช่วง .*$/, ""), lo: prof(lo, null, pts.map((p) => p.at)), un: prof(un, null, pts.map((p) => p.at)), cache: new Map() };
       ks.forEach((k, j) => contLines.set(k, { ...line0, ks, j, flip: flip[j] }));
       }
     }
@@ -694,15 +839,15 @@ export function designRoof(g, fr, roof, d) {
   const contRun = (cl, section, count) => {
     // one section along the run (lineChoose) → uniform EI (the solve stays general: contBeam takes EI per span)
     const EIc = (d.E * section.Ix * count) / 1e4, EIs = cl.ks.map(() => EIc), key = EIs.map((v) => v.toFixed(0)).join(",");
-    if (!cl.cache.has(key)) { const L = cl.x[cl.x.length - 1], lo = solveBeam({ x: cl.x, sup: cl.sup, EI: EIs, loads: [{ a: 0, b: L, wa: cl.w, wb: cl.w }, ...cl.pts] }), un = solveBeam({ x: cl.x, sup: cl.sup, EI: EIs, loads: [{ a: 0, b: L, wa: 1, wb: 1 }] });
+    if (!cl.cache.has(key)) { const L = cl.x[cl.x.length - 1], lo = solveBeam({ x: cl.x, sup: cl.sup, EI: EIs, loads: [...cl.wl, ...cl.pts] }), un = solveBeam({ x: cl.x, sup: cl.sup, EI: EIs, loads: [{ a: 0, b: L, wa: 1, wb: 1 }] });
       cl.cache.set(key, lo.error || un.error ? null : { lo: prof(lo, EIs, cl.pts.map((p) => p.at)), un: prof(un, EIs, cl.pts.map((p) => p.at)) }); }
     const pr = cl.cache.get(key), j = cl.j, sw = section.w * count, a = (pr ?? cl).lo[j], u = (pr ?? cl).un[j], Ls = cl.x[j + 1] - cl.x[j], cant = !cl.sup[j] || !cl.sup[j + 1];
-    const s0 = simpleBeam({ ...base, section, selfW: section.w * count, transfer: cl.w, L: Ls, count }); // Fb and the section as the frozen sheet gives them
+    const s0 = simpleBeam({ ...base, section, selfW: section.w * count, transfer: cl.ws[cl.j], L: Ls, count }); // Fb and the section as the frozen sheet gives them
     const Ms = [...a.M.map((m, i) => m + sw * u.M[i]), ...a.Mk.map((m, i) => m + sw * u.Mk[i])], Mpos = Math.max(0, ...Ms), Mneg = Math.max(0, ...Ms.map((m) => -m)), Mx = Math.max(Mpos, Mneg);
     const EI = (d.E * s0.section.Ix * count) / 1e4, dd = (Math.max(...a.v.map((v, i) => Math.abs(v + sw * u.v[i]))) / (pr ? 1 : EI)) * 100;
     const dAllow = ((cant ? 2 : 1) * Ls * 100) / lim, fb = (Mx * 100) / (count * s0.section.Sx);
     const R0 = a.V0 + sw * u.V0, R1 = -(a.V1 + sw * u.V1), [Rl, Rr] = cl.flip ? [R1, R0] : [R0, R1]; // Rl at the span's p, Rr at its q
-    return { ...s0, w: cl.w + sw, Mx, Mpos, Mneg, SxReq: (Mx * 100) / s0.Fb, fb, d: dd, dAllow, Ld: Ls, mode: "cont", Rl, Rr, R: cant ? (cl.sup[j] ? R0 : R1) : Math.max(Rl, Rr),
+    return { ...s0, w: cl.ws[cl.j] + sw, Mx, Mpos, Mneg, SxReq: (Mx * 100) / s0.Fb, fb, d: dd, dAllow, Ld: Ls, mode: "cont", Rl, Rr, R: cant ? (cl.sup[j] ? R0 : R1) : Math.max(Rl, Rr),
       cont: true, cant, fixedEnd: cant ? ((cl.sup[j] !== cl.flip) ? "p" : "q") : null, P: cl.pts.filter((p) => p.at > cl.x[j] - 1e-6 && p.at < cl.x[j + 1] + 1e-6).reduce((t, p) => t + p.P, 0), ok: fb <= s0.Fb && dd <= dAllow };
   };
   // "rc" (user 2026-11-04): the rafters sit straight on the RC ring beam (คาน RB) — no steel wall plate is designed; the rafter
@@ -722,7 +867,7 @@ export function designRoof(g, fr, roof, d) {
       continue;
     }
     addMember("plate", "plate", "plate", sp.id, sp.label, sp.p, sp.q, sp.L,
-      (section, count) => (onRC ? plateRun(section, count, sp.L, pl, "beam", sp.wR) : cl ? contRun(cl, section, count) : sp.free ? cantRun(section, count, sp.L, pl, sp.free === "p" ? "q" : "p", sp.wR) : plateRun(section, count, sp.L, pl, null, sp.wR)), { ...(sp.top ? { wallTop: true } : {}), ...(sp.free && !onRC ? { free: sp.free } : {}), loads: pl, ...(cl ? { contLine: sp.line, force: lineForce.get(k) } : {}), ...(onRC ? { onRCBeam: true } : {}) });
+      (section, count) => (onRC ? plateRun(section, count, sp.L, pl, "beam", sp.wR) : cl ? contRun(cl, section, count) : sp.free ? cantRun(section, count, sp.L, pl, sp.free === "p" ? "q" : "p", sp.wR) : plateRun(section, count, sp.L, pl, null, sp.wR)), { ...(sp.top ? { wallTop: true } : {}), ...(sp.free && !onRC ? { free: sp.free } : {}), ...(sp.rafW != null ? { rafW: sp.rafW } : {}), loads: pl, ...(cl ? { contLine: sp.line, force: lineForce.get(k) } : {}), ...(onRC ? { onRCBeam: true } : {}) });
     const m = members[members.length - 1], mode = onRC ? "beam" : d.plateSupport ?? "cont";
     if (mode === "beam" && (!sp.free || onRC)) { // straight down along the RC beam: the plate load at the anchors + each point load where it stands
       const n = Math.max(1, Math.min(200, Math.round(sp.L / (d.plateAnchor > 0.1 ? d.plateAnchor : 1.0)))), W = m.r.w * sp.L;
@@ -818,9 +963,11 @@ export function designRoof(g, fr, roof, d) {
   if (!TS && fr.posts.some((p) => !p.wallTop)) {
     const rs = members.filter((x) => x.group === "ridge" || x.group === "support"), endR = (pt) => rs.reduce((t, x) => t + (near(x.p, pt) ? Math.max(0, x.r.Rl ?? x.r.R) : 0) + (near(x.q, pt) ? Math.max(0, x.r.Rr ?? x.r.R) : 0), 0);
     const Pmax = Math.max(...rs.filter((x) => !x.r.cont).map((x) => 2 * x.r.R), ...rs.filter((x) => x.r.cont).flatMap((x) => [endR(x.p), endR(x.q)]), 0); // continuous lines: the sum of the end reactions at the post
-    const L = Math.max(...fr.posts.map((p) => p.len));
-    const po = pick("post", (section) => post({ ...base, section, P: Pmax, L, count: d.counts.post }));
+    const L = Math.max(...fr.posts.map((p) => p.len)), Pall = Math.max(Pmax, ...posts.map((x) => x.P)); // every post's own load too (hip tops, a ridge end handed over)
+    const po = pick("post", (section) => post({ ...base, section, P: Pall, L, count: d.counts.post }));
     rows.push({ key: "post", label: "ดั้ง / ตุ๊กตา", span: L, r: po, count: d.counts.post, len: fr.totals.post });
+    // the posts' own weight goes down where they stand (it was not sent anywhere before, 2026-12-16)
+    for (const x of posts) if (x.len > 0) bearDirect.push({ p: x.pp, P: po.section.w * d.counts.post * x.len, from: `น้ำหนัก${x.kind}` });
   }
 
   for (const x of rows) {
@@ -837,5 +984,8 @@ export function designRoof(g, fr, roof, d) {
     plateLines.push({ label: cl.label, tags: ms.map((m) => m?.tag), x: cl.x, sup: cl.sup,
       loads: [...ms.map((m, j) => ({ a: cl.x[j], b: cl.x[j + 1], wa: m?.r.w ?? cl.w, wb: m?.r.w ?? cl.w })), ...cl.pts.map((p) => ({ at: p.at, P: p.P }))] });
   }
-  return { rows, members, warnings, loose, bearLoose, bearDirect, plateLines, plateJoints, trussRoof: TS ? TR : null, system: TS ? "truss" : "conventional", weight: rows.reduce((a, x) => a + x.weight, 0), ok: rows.every((x) => x.ok) };
+  const sumP = (a) => a.reduce((t, x) => t + x.P, 0), rafLoad = TS ? null : { plates: aSpans.reduce((t, sp) => t + (sp.rafW ?? 0), 0),
+    lines: Object.fromEntries(["ridge", "hip", "valley", "support"].map((k) => [k, rafTargets.filter((t) => t.kind === k).reduce((a, t) => a + sumP(t.pts), 0)])), loose: sumP(rafLoose), n: fr.rafters.filter((r) => !r.barge).length };
+  if (rafLoad) rafLoad.total = rafLoad.plates + Object.values(rafLoad.lines).reduce((a, b) => a + b, 0) + rafLoad.loose;
+  return { rafLoad, rows, members, warnings, loose, bearLoose, bearDirect, plateLines, plateJoints, trussRoof: TS ? TR : null, system: TS ? "truss" : "conventional", weight: rows.reduce((a, x) => a + x.weight, 0), ok: rows.every((x) => x.ok) };
 }

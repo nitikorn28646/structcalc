@@ -69,5 +69,8 @@ export function mergeRuns(roof, runs) {
     plateLines: okRuns.flatMap((r) => (r.dz.plateLines ?? []).map((l) => ({ ...l, label: pre(r.i, l.label), tags: l.tags?.map((t) => ptag(r.i, t)) }))),
     warnings: [...err, ...okRuns.flatMap((r) => r.dz.warnings.map((w) => pre(r.i, w)))],
     weight: okRuns.reduce((a, r) => a + r.dz.weight, 0), ok: !err.length && okRuns.every((r) => r.dz.ok) };
+  const rl = okRuns.map((r) => r.dz.rafLoad).filter(Boolean); // per-rafter load path totals of every part
+  dz.rafLoad = rl.length ? { plates: rl.reduce((a, x) => a + x.plates, 0), loose: rl.reduce((a, x) => a + x.loose, 0), total: rl.reduce((a, x) => a + x.total, 0), n: rl.reduce((a, x) => a + x.n, 0),
+    lines: Object.fromEntries(["ridge", "hip", "valley", "support"].map((k) => [k, rl.reduce((a, x) => a + (x.lines[k] ?? 0), 0)])) } : null;
   return { g, fr, dz, partErrors: err };
 }
