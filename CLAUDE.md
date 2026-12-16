@@ -1183,3 +1183,7 @@ the claude.ai `downloads` capability (artifact published with capabilities {down
 keeps it) → one confirmation, file in Downloads. App project save (framed), print box "บันทึกไฟล์รายงาน (.html)", downloadText / downloadDxf
 (DXF is not on the platform's extension list → saved inside a .zip, zipStore = stored zip with UTF-8 names). Not available (dev server, own PC,
 viewers outside the org) → null → the old download + save box (copy / new tab) unchanged. Notices via window event "structcalc:notice".
+PICKS WITHOUT ":" (2026-12-16, user screenshots: every roof tab "Cannot read properties of undefined (reading 'w')" after opening the repaired บุญมี file —
+my repair of the copied file restored quotes but not the ":" inside values: "autoC", "C150x50x20x2.3"): steelSections fixPick / fixPicks (App mergeRoof:
+design.pick, memberPick, plateTypes on every load) + roofMembers choose(): an unreadable pick falls back to automatic instead of crashing. Checked in the
+browser: the broken file, the repaired file and Yasothon — 6 roof tabs + 9 workflow steps, no error text, no console errors.

@@ -33,8 +33,10 @@ export const thickness = (s) => parseFloat(s.name.split("x").pop());
 // Section for one member group: a fixed choice, or the lightest passing section of the type that is at least
 // `minT` mm thick and (for C sections, when `useMin`) no smaller than the minimum section in Sx and Ix.
 const choose = (pick, run, d, useMin) => {
-  const [a, b] = pick.split(":");
+  let [a, b] = String(pick ?? "").split(":");
+  if (a !== "auto" && !findSection(a, b)) { a = "auto"; b = SECTIONS[b] ? b : "C"; } // unreadable pick → automatic, never a crash
   if (a !== "auto") return { ...run(findSection(a, b)), fixed: true };
+  if (!SECTIONS[b]) b = "C";
   const min = useMin && b === "C" ? findSection("C", d.minSec) : null;
   const all = [...SECTIONS[b]].sort((x, y) => x.w - y.w);
   const ok = all.filter((s) => thickness(s) >= (d.minT ?? 0) - 1e-9 && (!min || (s.Sx >= min.Sx - 1e-9 && s.Ix >= min.Ix - 1e-9)));

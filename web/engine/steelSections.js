@@ -137,3 +137,18 @@ export const findSection = (type, name) => SECTIONS[type]?.find((s) => s.name ==
 
 // symbol used in labels: C lip channel, □ square tube, ▭ rectangular tube, [ hot-rolled channel
 export const SYM = { C: "C", SHS: "□", RHS: "▭", CH: "[" };
+
+// section picks are "auto:C" / "C:100x50x20x2.3"; a project file whose ":" were lost (copied through a chat, user 2026-12-16: "autoC",
+// "C150x50x20x2.3" → every roof tab "Cannot read properties of undefined (reading 'w')") is repaired on load
+export function fixPick(v) {
+  if (typeof v !== "string" || v.includes(":") || v === "batten") return v;
+  let m = v.match(/^auto(C|SHS|RHS|CH)$/); if (m) return `auto:${m[1]}`;
+  m = v.match(/^(SHS|RHS|CH|C)(\d.*)$/); if (m && findSection(m[1], m[2])) return `${m[1]}:${m[2]}`;
+  return v;
+}
+export function fixPicks(d) {
+  if (!d) return d;
+  const map = (o) => o && Object.fromEntries(Object.entries(o).map(([k, v]) => [k, fixPick(v)]));
+  return { ...d, ...(d.pick ? { pick: map(d.pick) } : {}), ...(d.memberPick ? { memberPick: map(d.memberPick) } : {}),
+    ...(d.plateTypes ? { plateTypes: d.plateTypes.map((t) => ({ ...t, pick: fixPick(t.pick) })) } : {}) };
+}

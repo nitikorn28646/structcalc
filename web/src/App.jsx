@@ -1,4 +1,5 @@
 ﻿import { saveFile, warmDownloads } from "./saveFile.js";
+import { fixPicks } from "../engine/steelSections.js";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Box, Building2, Calculator, Moon, Sun, Columns3, Download, FileDown, FilePlus2, FolderOpen, Footprints, House, Landmark, Layers, Menu, RectangleHorizontal, Save,
   Ruler, Square, Wrench, X } from "lucide-react";
@@ -228,7 +229,7 @@ const mergeFrame = (s) => {
     colTypes: s.colTypes?.[0]?.levels?.[0]?.n ? s.colTypes : DEFAULT_FRAME.colTypes,
     beamTypes: s.beamTypes?.length ? s.beamTypes : DEFAULT_FRAME.beamTypes, wallTypes: s.wallTypes?.length ? s.wallTypes : DEFAULT_FRAME.wallTypes };
 };
-const mergeRoof = (s) => ({ ...DEFAULT_ROOF, ...s, frame: { ...DEFAULT_ROOF.frame, ...s.frame }, design: { ...DEFAULT_ROOF.design, ...s.design, types: undefined } });
+const mergeRoof = (s) => ({ ...DEFAULT_ROOF, ...s, frame: { ...DEFAULT_ROOF.frame, ...s.frame }, design: fixPicks({ ...DEFAULT_ROOF.design, ...s.design, types: undefined }) });
 
 export default function App() {
   const [st, set, replaceSt] = useStore();
