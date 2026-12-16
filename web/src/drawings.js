@@ -1,4 +1,5 @@
 ﻿// Reinforcement drawings built as Maker.js models (units: cm) → SVG for screen/PDF, DXF for CAD.
+import { saveFile } from "./saveFile.js";
 import makerjs from "makerjs";
 import { arcPolyline } from "../engine/arc.js";
 import { widensOf } from "../engine/floor.js";
@@ -533,8 +534,11 @@ export function toDxf(model) {
   return makerjs.exporter.toDXF(model, { units: makerjs.unitType.Centimeter, layerOptions, fontSize: 4 });
 }
 
-export function downloadDxf(model, name) {
-  const dxf = toDxf(model), file = `${name}.dxf`, url = URL.createObjectURL(new Blob([dxf], { type: "application/dxf" }));
+export async function downloadDxf(model, name) {
+  const dxf = toDxf(model), file = `${name}.dxf`;
+  const r = await saveFile(file, dxf); // claude.ai web copy: the platform's save (inside a .zip)
+  if (r?.status === "saved" || r?.status === "declined") { window.dispatchEvent(new CustomEvent("structcalc:notice", { detail: r.status === "saved" ? { ok: true, text: `บันทึก ${r.filename} แล้ว (แตกไฟล์ zip จะได้ ${file})` } : { ok: false, text: "ยกเลิกการบันทึก" } })); return; }
+  const url = URL.createObjectURL(new Blob([dxf], { type: "application/dxf" }));
   try { const a = Object.assign(document.createElement("a"), { href: url, download: file }); document.body.appendChild(a); a.click(); a.remove(); } catch { /* blocked */ }
   window.dispatchEvent(new CustomEvent("structcalc:savefile", { detail: { name: file, url, text: dxf } })); // the app's save box (claude.ai frame blocks downloads)
 }

@@ -1178,3 +1178,8 @@ post design P = max over every post's own load. dz.rafLoad {total, plates, lines
 gable 1.000, L 1.013, Yasothon 1.019, u7 1.010, u8 1.032 (was 1.05–1.36). u8: NG B1 B2 B4–B7 A3 → only A3 (δ), A6 (user-fixed AS2, δ), B7 (δ, 2C150 max);
 base 146.8 → 141.5 t. roof-multilevel wall-plate check now Σ own top reactions (hip apex rafters go into the hips). E2E new house 102.6 → 99.8 t. roof-loadpath /
 -rc need client files (not in the cloud) — not run.
+SAVE IN THE WEB COPY (2026-12-16, user "ต้องก็อปเอา หาวิธีอื่น"; a copied project lost every " and : → unreadable): src/saveFile.js saveFile(name, data) =
+the claude.ai `downloads` capability (artifact published with capabilities {downloads: true} — keep it on every republish; omitting `capabilities`
+keeps it) → one confirmation, file in Downloads. App project save (framed), print box "บันทึกไฟล์รายงาน (.html)", downloadText / downloadDxf
+(DXF is not on the platform's extension list → saved inside a .zip, zipStore = stored zip with UTF-8 names). Not available (dev server, own PC,
+viewers outside the org) → null → the old download + save box (copy / new tab) unchanged. Notices via window event "structcalc:notice".

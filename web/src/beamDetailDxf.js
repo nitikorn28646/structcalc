@@ -4,6 +4,7 @@
 // type tag. Written by hand as DXF R12 (AC1009) so the file opens in AutoCAD / ZWCAD / GstarCAD / LibreCAD:
 //   layers C-CONC (outline) · C-STIRRUP · C-BAR · C-BAR-EXTRA · C-DIM · C-TEXT · C-TITLE,
 //   text style T5 written like AutoCAD does (AngsanaUPC.ttf + ACAD xdata family AngsanaUPC, Thai charset; user 2026-11-18);, the same name / font as the user's drawings — user 2026-11-18), every non-ASCII character written as \U+XXXX (Thai shows correctly whatever the code page).
+import { saveFile } from "./saveFile.js";
 import { barLayout } from "./drawings.js";
 import { barLayers, parseBars } from "../engine/floor.js";
 import { STIRRUPS } from "../engine/tables.js";
@@ -272,7 +273,9 @@ export function beamSheetsDxf(itemsIn, mat, project = {}, title = "แบบข�
 
 // save a text file: try a download, and always offer the save box of the app (App listens to "structcalc:savefile") because the
 // claude.ai frame blocks downloads (user 2026-11-18: "กดส่งออกไม่ได้") — new tab / copy the text
-export function downloadText(text, name, type = "application/dxf") {
+export async function downloadText(text, name, type = "application/dxf") {
+  const r = await saveFile(name, text); // claude.ai web copy: the platform's save (DXF goes inside a .zip)
+  if (r?.status === "saved" || r?.status === "declined") { window.dispatchEvent(new CustomEvent("structcalc:notice", { detail: r.status === "saved" ? { ok: true, text: `บันทึก ${r.filename} แล้ว${r.filename !== name ? ` (แตกไฟล์ zip จะได้ ${name})` : ""}` } : { ok: false, text: "ยกเลิกการบันทึก" } })); return; }
   const url = URL.createObjectURL(new Blob([text], { type }));
   try { const a = Object.assign(document.createElement("a"), { href: url, download: name }); document.body.appendChild(a); a.click(); a.remove(); } catch { /* blocked */ }
   window.dispatchEvent(new CustomEvent("structcalc:savefile", { detail: { name, url, text } }));

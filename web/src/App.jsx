@@ -1,4 +1,5 @@
-﻿import { useEffect, useMemo, useRef, useState } from "react";
+﻿import { saveFile, warmDownloads } from "./saveFile.js";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Box, Building2, Calculator, Moon, Sun, Columns3, Download, FileDown, FilePlus2, FolderOpen, Footprints, House, Landmark, Layers, Menu, RectangleHorizontal, Save,
   Ruler, Square, Wrench, X } from "lucide-react";
 import { BARS, STIRRUPS, BEAM_TYPES, GRADES } from "../engine/tables.js";
@@ -353,10 +354,12 @@ export default function App() {
   const [viewOpen, setViewOpen] = useState(false);
   const openRef = useRef(null), [notice, setNotice] = useState(null), [saveBox, setSaveBox] = useState(null), [fileBox, setFileBox] = useState(null);
   // exported files (DXF …): every export also opens this box — the claude.ai frame blocks downloads (user 2026-11-18)
+  useEffect(() => { const on = (e) => setNotice(e.detail); window.addEventListener("structcalc:notice", on); return () => window.removeEventListener("structcalc:notice", on); }, []);
   useEffect(() => { const on = (e) => setFileBox(e.detail); window.addEventListener("structcalc:savefile", on); return () => window.removeEventListener("structcalc:savefile", on); }, []);
   // a notice fades after 10 s (UI test 2026-11-04: it stayed in the header through every step); errors stay until clicked
   useEffect(() => { if (!notice?.ok) return; const t = setTimeout(() => setNotice(null), 10000); return () => clearTimeout(t); }, [notice]);
   const brand = useBrand(), [brandOpen, setBrandOpen] = useState(false);
+  useEffect(() => { warmDownloads(); }, []);
   useEffect(() => { document.title = `${BRAND.full} — ออกแบบโครงสร้าง คสล. และหลังคาเหล็ก`; }, []);
   // screen space (user 2026-11-04): left steps folded to icons, focus = plan only (no side bars / guide), remembered per browser
   const [mini, setMiniState] = useState(() => { try { return localStorage.getItem("structcalc.side") === "mini"; } catch { return false; } });
@@ -381,10 +384,17 @@ export default function App() {
     try {
       const html = await printReport({ standalone: true }), pages = (html.match(/class="pagedjs_page[ "]/g) ?? []).length;
       const name = `รายการคำนวณ-${(st.project.name || "โครงการ").replace(/[\\/:*?"<>|]+/g, " ").trim()}.html`;
-      setPrintBox({ url: URL.createObjectURL(new Blob([html], { type: "text/html" })), name, pages });
+      setPrintBox({ url: URL.createObjectURL(new Blob([html], { type: "text/html" })), name, pages, html });
     } catch (e) { setPrintBox(null); setNotice({ ok: false, text: `จัดหน้ารายงานไม่ได้: ${e.message}` }); }
   };
-  const download = () => {
+  const download = async () => {
+    // claude.ai web copy: the platform's save (one confirmation, no copying) — else the old download + save box
+    if (framed) {
+      const name = fileName ?? baseName(), r = await saveFile(name, projectJson());
+      if (r?.status === "saved") { setDirty(false); setNotice({ ok: true, text: `บันทึก ${name} แล้ว (ดูในโฟลเดอร์ดาวน์โหลด)` }); return; }
+      if (r?.status === "declined") { setNotice({ ok: false, text: "ยกเลิกการบันทึก" }); return; }
+      if (r?.status === "error") setNotice({ ok: false, text: r.message });
+    }
     const url = URL.createObjectURL(new Blob([projectJson()], { type: "application/json" }));
     Object.assign(document.createElement("a"), { href: url, download: fileName ?? baseName() }).click();
     setTimeout(() => URL.revokeObjectURL(url), 60000);
@@ -595,7 +605,7 @@ export default function App() {
             <p className="text-[13px] text-gray-600">หน้าเว็บนี้เปิดอยู่ในกรอบของ claude.ai ซึ่งไม่ยอมให้สั่งพิมพ์ จัดหน้ารายการคำนวณเป็นไฟล์ <b>{printBox.name}</b> แล้ว ({printBox.pages} หน้า) — เปิดไฟล์นั้นแล้วหน้าต่างพิมพ์จะขึ้นเอง เลือก "บันทึกเป็น PDF":</p>
             <div className="flex flex-wrap gap-2 text-[13px]">
               <button onClick={() => { const w = window.open(printBox.url, "_blank"); if (!w) setNotice({ ok: false, text: "เปิดแท็บใหม่ไม่ได้ (ถูกบล็อก) — ใช้ปุ่มดาวน์โหลด" }); }} className="rounded-md bg-brand-500 px-3 py-1.5 font-medium text-white">เปิดในแท็บใหม่แล้วพิมพ์</button>
-              <a href={printBox.url} download={printBox.name} className="rounded-md px-3 py-1.5 ring-1 ring-gray-300">ดาวน์โหลดไฟล์รายงาน (.html)</a>
+              <button onClick={async () => { const r = await saveFile(printBox.name, printBox.html); if (r?.status === "saved") setNotice({ ok: true, text: `บันทึก ${printBox.name} แล้ว — ดับเบิลคลิกเปิด หน้าต่างพิมพ์จะขึ้นเอง` }); else if (r?.status === "error") setNotice({ ok: false, text: r.message }); else if (!r) { const a = Object.assign(document.createElement("a"), { href: printBox.url, download: printBox.name }); a.click(); } }} className="rounded-md px-3 py-1.5 ring-1 ring-gray-300">บันทึกไฟล์รายงาน (.html)</button>
             </div>
             <p className="text-[11px] text-gray-500">ไฟล์ที่ดาวน์โหลด: ดับเบิลคลิกเปิดใน Chrome / Edge → หน้าต่างพิมพ์ขึ้นเอง (หรือกด Ctrl+P) → ปลายทาง "บันทึกเป็น PDF" · ขนาดกระดาษ A4 ตั้งไว้ในไฟล์แล้ว · ถ้ารันโปรแกรมบนเครื่องตัวเอง ปุ่มพิมพ์จะเปิดหน้าต่างพิมพ์ตรง</p></>}
           </DialogContent></Dialog>}
