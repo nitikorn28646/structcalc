@@ -1188,3 +1188,8 @@ my repair of the copied file restored quotes but not the ":" inside values: "aut
 design.pick, memberPick, plateTypes on every load) + roofMembers choose(): an unreadable pick falls back to automatic instead of crashing. Checked in the
 browser: the broken file, the repaired file and Yasothon — 6 roof tabs + 9 workflow steps, no error text, no console errors.
 Save OFF (2026-12-16, user "บันทึกแบบเดิมดีกว่า"): the platform downloads are org-only for the user's account → saveFile.js ENABLED = false (always the old save box), web copy republished with capabilities {} (v173).
+LAW CHECK (2026-12-16, user "อันไหนขัดกับ พรบ วสท มยผ" → "แก้เลย"; gazette text NOT readable from the cloud — values from web search, UNVERIFIED): roof live default 30 → 50
+(roofMembers DEFAULT_DESIGN; กฎกระทรวง 2566 ข้อ 11 per search, 30 = old ฉบับที่ 6); reportQA validateInput warns live below the law minimum (slabs 200 ที่พักอาศัย,
+top level 100, stairs < 200, steel roof < 50); report law list fixed in FrameReport + WorkReport (กฎกระทรวงฐานราก 2566 added, ว.ส.ท. 1007-34 instead of "2517",
+มยผ. when lateral on, live-load line; "≤ 65 ตามกฎกระทรวง" only in law mode); StatusSummary scope: seismic ductile detailing (กฎกระทรวง 2564) and the source of
+qa / pile loads. E2E new house 99.8 → 102.2 t (re-saved). Yasothon file keeps live 30 (warned). Still open: 2566 allowable stresses / stair live / combos — ask the user for the PDF.

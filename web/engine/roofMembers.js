@@ -9,7 +9,7 @@ import { designTrussRoof, trussSpacing } from "./roofTrussSystem.js";
 export const ROOFINGS = { metal: ["เมทัลชีท", 7], cpac: ["กระเบื้องคอนกรีต", 50], ceramic: ["กระเบื้องเซรามิก", 60], fiber: ["ไฟเบอร์ซีเมนต์ลอนคู่", 17] };
 
 export const DEFAULT_DESIGN = {
-  roofing: "metal", battenW: 0.6, minT: 2.3, minSec: "100x50x20x2.3", live: 30, wind: 50, extra: 15, grade: "Fe-24", E: 2100000, sagRows: 1, rodFy: 2400, plateSpan: 4,
+  roofing: "metal", battenW: 0.6, minT: 2.3, minSec: "100x50x20x2.3", live: 50, wind: 50, extra: 15, grade: "Fe-24", E: 2100000, sagRows: 1, rodFy: 2400, plateSpan: 4,
   // per group: "auto:<type>" picks the lightest passing section of that type, "<type>:<name>" fixes the section
   pick: { purlin: "auto:C", rafter: "auto:C", hip: "auto:C", ridge: "auto:C", support: "auto:C", plate: "auto:C", post: "auto:C" },
   counts: { hip: 2, ridge: 2, support: 2, plate: 2, post: 2 },

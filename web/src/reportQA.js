@@ -24,8 +24,15 @@ export function validateInput(frame, roof) {
   const qa = frame?.soil?.qa;
   if (qa != null && !(qa >= 2000 && qa <= 60000)) E("ดิน", `qa = ${qa} กก./ม.² — ปกติ 3,000–30,000${qa > 0 && qa < 100 ? " (กรอกเป็นตัน/ม.² หรือไม่? ต้องเป็น กก./ม.²)" : ""}`);
   for (const [k, v] of Object.entries(frame?.pileLoads ?? {})) if (!(v >= 3000 && v <= 200000)) E("เสาเข็ม", `น้ำหนักปลอดภัย ${k} = ${v} กก. — ${v < 300 ? "กรอกเป็นตันหรือไม่? ต้องเป็น กก." : "ผิดปกติ"}`);
+  // minimum live loads (กฎกระทรวงกำหนดการออกแบบโครงสร้างอาคาร … พ.ศ. 2566 ข้อ 11, as found 2026-12-16 — UNVERIFIED against the gazette text):
+  // ที่พักอาศัย 200 · หลังคาคอนกรีต / กันสาด 100 (old ฉบับที่ 6 value, kept as the floor of the top level) · หลังคา 50
+  const LAW_HOME = 200, LAW_RC_ROOF = 100, LAW_ROOF = 50, nF = (frame?.floors ?? []).length;
   (frame?.floors ?? []).forEach((f, k) => {
-    const at = f.name ?? `ชั้น ${k + 1}`;
+    const at = f.name ?? `ชั้น ${k + 1}`, top = k === nF - 1, need = top ? LAW_RC_ROOF : LAW_HOME, what = top ? "หลังคาคอนกรีต / ดาดฟ้า" : "ที่พักอาศัย";
+    const lawW = (where, v) => W(at, `${where}น้ำหนักจร ${v} กก./ม.² ต่ำกว่าขั้นต่ำ ${need} (${what} ตามกฎกระทรวง พ.ศ. 2566 ข้อ 11) — ตรวจการใช้งานอีกครั้ง`);
+    if (f.t > 0 && f.slabKind !== "GS" && f.live >= 10 && f.live < need) lawW("", f.live);
+    for (const [key, p] of Object.entries(f.panels ?? {})) if (!p.open && p.kind !== "GS" && (p.t ?? f.t) > 0 && p.live >= 10 && p.live < need) lawW(`แผ่นพื้น ${key}: `, p.live);
+    (f.stairs ?? []).forEach((s, i) => { if ((s.live ?? 300) < LAW_HOME) W(at, `บันได ${i + 1}: น้ำหนักจร ${s.live} กก./ม.² ต่ำกว่าพื้นที่พักอาศัย ${LAW_HOME} (กฎกระทรวง พ.ศ. 2566 ข้อ 11)`); });
     if (!(f.h > 0.3 && f.h <= 6)) E(at, `ความสูงเสาใต้ชั้น ${f.h ?? "-"} ม. — ปกติ 1.0–4.5 ม.`);
     if (f.t > 0 && (f.t < 0.08 || f.t > 0.3)) W(at, `พื้นหนาตั้งต้น ${f.t} ม. — ปกติ 0.10–0.20 ม.`);
     if (f.live > 1000) E(at, `น้ำหนักจร ${f.live} กก./ม.² — สูงผิดปกติ`);
@@ -52,6 +59,7 @@ export function validateInput(frame, roof) {
     if (!(roof.slope >= 5 && roof.slope <= 60)) W("หลังคา", `ความชัน ${roof.slope ?? "-"}° — ปกติ 15–45°`);
     if (!(d.live > 0)) W("หลังคา", "น้ำหนักจรหลังคาเป็น 0");
     if (d.live > 0 && d.live < 5) E("หลังคา", `น้ำหนักจรหลังคา ${d.live} — หน่วยต้องเป็น กก./ม.²`);
+    if (d.live >= 5 && d.live < LAW_ROOF) W("หลังคา", `น้ำหนักจรหลังคา ${d.live} กก./ม.² ต่ำกว่า ${LAW_ROOF} (กฎกระทรวง พ.ศ. 2566 ข้อ 11; 30 เป็นค่าของกฎกระทรวงฉบับที่ 6 ที่ถูกยกเลิกแล้ว)`);
     if (fr.rafterSp && !(fr.rafterSp >= 0.4 && fr.rafterSp <= 1.5)) W("หลังคา", `ระยะจันทัน ${fr.rafterSp} ม. — ปกติ 0.6–1.2 ม.`);
     if (!(roof.H > 1 && roof.H < 30)) W("หลังคา", `ระดับอะเส ${roof.H ?? "-"} ม. ผิดปกติ`);
   }
