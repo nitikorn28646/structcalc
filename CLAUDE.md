@@ -1200,3 +1200,11 @@ when mid-span needs bottom tension and the support needs bottom compression (was
 a bar alone in an upper layer → +1 extra on that face before giving up the section; ≥ 1/3 of the bottom bars run through (ACI 12.11.1).
 Test cli/beammaxh-check.mjs (in the gate). User's house (บุญมี) ≤ 0.50: 29/29, only the two front spans on y 8.5 need 25×50 (M− 5.0 t-m at
 (7.25, 8.5): 20×50 with fc ≤ 65 needs As′ beyond what fits — checked by hand); audit-detail all ok. Yasothon ≤ 0.50: 57/57.
+TYPE COUNT + STRICT WIDTHS (2026-12-17, user screenshot: ขอ 12 → 17 type, 30×50 / 40×50 with 30 unticked): the asked count is now a LIMIT —
+beamTypes.js capTypes (end of generateBeamTypes): merges the two neighbouring types (cost order) whose merger adds least (merged = cheaper of a
+fresh designGroup / growth from the bigger type, on one analysis, cached per pair), then in-place repair (stirrupGrow: same bars, RB6 → RB9,
+spacing; else designBH) where each failing span goes to the type whose growth costs least — never a new type. Widths STRICT by default:
+widthGen without frame.beamWidthFallback = ticked widths only, no fallback widths, no big sections; spans nothing within the limits carries stay NG
+and generateBeamTypes returns suggest [{floor, id, len, b, h}] = smallest section outside the limits (told in the message, never applied).
+Checkbox "ไม่ผ่านให้ใช้กว้างอื่นได้" (beamWidthFallback) = old behaviour (merges may then use wide / big sections). Pichai (20/25, ≤ 50): k 1 → 1,
+k 12 → 11 types, 62/65 (GB 2-3, 6-2, 8-3 L 5 m need 20×60–70); บุญมี k 1–4: 29/29. beamtypes / beammaxh checks updated. Generation ~20–30 s on Pichai.

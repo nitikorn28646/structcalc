@@ -148,6 +148,13 @@ function depthCap(g, hm) {
 export function widthGen(g0, frame) {
   const g = depthCap(g0, maxDepth(frame));
   const allow = allowedWidths(frame), inA = (b) => allow.some((x) => Math.abs(x - b) < 1e-9);
+  // strict (user 2026-12-17 "ไม่ได้ติ๊ก 30 ทำไมได้ 30×50, 40×50"): only the ticked widths, never the big sections, unless the engineer
+  // ticks "ใช้กว้างอื่นได้ถ้าไม่ผ่าน" (frame.beamWidthFallback) — spans nothing within the limits carries stay NG with a suggestion
+  if (frame?.beamWidthFallback !== true) {
+    if (optMode(g)) return { ...g, widths: [...new Set([...g.widths, ...ALL_WIDTHS])].sort((a, b) => a - b).filter(inA), wideWidths: [], bigWidths: [], bigDepths: [], strict: true,
+      prefer: (g.prefer ?? []).filter((p) => inA(p[0])) };
+    return { ...g, sections: g.sections.filter((x) => inA(x[0])), wideSections: [], bigSections: [], strict: true };
+  }
   if (optMode(g)) { const ws = [...new Set([...g.widths, ...ALL_WIDTHS])].sort((a, b) => a - b);
     return { ...g, widths: ws.filter(inA), wideWidths: ws.filter((b) => !inA(b)), prefer: (g.prefer ?? []).filter((p) => inA(p[0])) }; }
   return { ...g, sections: g.sections.filter((x) => inA(x[0])), wideSections: g.sections.filter((x) => !inA(x[0])) };
@@ -203,7 +210,7 @@ export function autoBeamTypes(res, mat, k, g = BEAM_GEN, env = null) {
   const over = own.filter((o) => !o.d), bigTypes = [], bigIds = [];
   const wideIds = [];
   // allowed widths first; a span none of them carries up to the normal depths tries the other widths (fallback, flagged wide), then the big sections
-  for (const [gx, flag] of [...(hasWide(g) ? [[wideGen(g), "wide"]] : []), [gBig, "big"]]) {
+  for (const [gx, flag] of [...(hasWide(g) ? [[wideGen(g), "wide"]] : []), ...(g.strict ? [] : [[gBig, "big"]])]) {
     const left = over.filter((o) => !bigIds.includes(o.sp.id)); if (!left.length) break;
     const all = designGroup(left.map((o) => o.sp), mat, gx);
     const ds = all ? [{ d: all, ids: left.map((o) => o.sp.id) }] : left.map((o) => ({ d: designGroup([o.sp], mat, gx), ids: [o.sp.id] }));
@@ -347,9 +354,90 @@ export function generateBeamTypes(frame, k, g0 = null) {
     if (rc.floors.flatMap((a) => a.spans).filter((sp) => sp.ok).length < sps.filter((sp) => sp.ok).length) break;
     pr = cand;
   }
-  { const rr = pr.res ?? analyzeFrame({ ...f, beamTypes: pr.beamTypes, floors: pr.floors }); const s = score(rr); Object.assign(best.s, s); }
-  return { beamTypes: pr.beamTypes, floors: pr.floors, ...best.s, unmatched: best.unmatched, big: best.big ?? [], asked: k,
+  // the number of types asked is a LIMIT (user 2026-12-17 "ขอ 1 ได้ 17"): merge types until ≤ k, then grow in place what still fails
+  pr = capTypes(f, pr, k, g);
+  let suggest = [];
+  { const rr = pr.res ?? analyzeFrame({ ...f, beamTypes: pr.beamTypes, floors: pr.floors }); const s = score(rr); Object.assign(best.s, s);
+    // spans that fail: the smallest section outside the limits that would carry them (told, never applied)
+    const gx = bigGen(wideGen(widthGen(g0 ?? (frame.beamAutoMode === "habit" ? BEAM_GEN : frame.beamAutoMode === "cost" ? BEAM_COST : BEAM_STEEL), { ...frame, beamWidthFallback: true, beamMaxH: null })));
+    gx.bars = [...new Set([...gx.bars, "DB 20"])];
+    rr.floors.forEach((a, fi) => a.spans.filter((sp) => !sp.ok).forEach((sp) => { const d = designGroup([{ ...sp, vDone: true }], f.mat, gx);
+      suggest.push({ floor: fi, id: sp.id, len: sp.len, b: d?.t.b ?? null, h: d?.t.h ?? null }); })); }
+  return { beamTypes: pr.beamTypes, floors: pr.floors, ...best.s, suggest, unmatched: best.unmatched, big: best.big ?? [], asked: k,
     allowed: allowedWidths(frame), wideTypes: pr.beamTypes.filter((t) => !allowedWidths(frame).some((x) => Math.abs(x - t.b) < 1e-9)).map((t) => `${t.name} ${Math.round(t.b * 100)}×${Math.round(t.h * 100)}`) };
+}
+
+// at most k types: merge the two neighbouring types (cost order) whose merger adds the least cost (merged type = designed for the
+// spans of both with their current forces; none passes → the larger of the two for both), re-analyse, repeat; then grow in place
+// (stirrups, bars — never a new type) the types of spans still failing
+// the same bars with closer / bigger stirrups (RB6 → RB9 → 2 sets, widest spacing first) — e.g. a short span with torsion
+function stirrupGrow(sps, t, mat, g) {
+  const si0 = Math.max(0, g.stirrups.findIndex(([st, n]) => st === t.st && n === (t.stSets ?? 1)));
+  for (let si = si0; si < g.stirrups.length; si++)
+    for (let sv = g.sMax; sv >= g.sMin - 1e-9; sv = +(sv - g.ds).toFixed(3)) {
+      if (si === si0 && sv > Math.min(t.sSup, t.sMid) + 1e-9) continue;
+      const c = { ...t, st: g.stirrups[si][0], stSets: g.stirrups[si][1], sSup: sv, sMid: sv };
+      if (sps.every((sp) => checkEnv(c, robustSpan(sp), mat).ok)) return c;
+    }
+  return null;
+}
+function capTypes(f, pr, k, g) {
+  // merges may use whatever the generator may use: with the fallback ticked the other widths and the big sections too
+  const gM0 = g.strict ? g : bigGen(wideGen(g)), gM = { ...gM0, bars: [...new Set([...gM0.bars, "DB 20"])] };
+  const K = Math.max(1, Math.round(k) || 1), pos = new Map();
+  const possible = (sp) => { const key = sp.id + "|" + sp.len + "|" + sp.Mpos + "|" + sp.Mneg; if (!pos.has(key)) pos.set(key, !!designGroup([sp], f.mat, gM)); return pos.get(key); };
+  if (pr.beamTypes.length > K) {
+    // one analysis, merges on those forces (cached per pair), then one re-analysis and the in-place repair below
+    const rr = pr.res ?? analyzeFrame({ ...f, beamTypes: pr.beamTypes, floors: pr.floors });
+    const sps = rr.floors.flatMap((a) => a.spans).map((sp) => ({ ...sp, vDone: true }));
+    let cl = pr.beamTypes.map((t, i) => ({ id: String(i), t, sps: sps.filter((sp) => sp.typeIdx === i) }));
+    const L = (c) => c.sps.reduce((s, x) => s + x.len, 0), memo = new Map();
+    while (cl.length > K) {
+      cl.sort((a, b) => beamCost(a.t, g) - beamCost(b.t, g));
+      let bestM = null;
+      for (let j = 0; j + 1 < cl.length; j++) {
+        const A = cl[j], B = cl[j + 1], key = A.id + "+" + B.id;
+        if (!memo.has(key)) { const all = [...A.sps, ...B.sps], can = all.filter((sp) => sp.ok || possible(sp));
+          const big = A.t.b * A.t.h > B.t.b * B.t.h + 1e-9 ? A.t : B.t;
+          // from the bigger type upward (stirrups, then bars of each size) — more robust than a fresh greedy design of a mixed group
+          const up = (xs) => stirrupGrow(xs, big, f.mat, gM) ?? gM.bars.map((bar) => designBH(xs, big.b, big.h, bar, f.mat, gM, big) ?? designBH(xs, big.b, big.h, bar, f.mat, gM)).filter(Boolean).sort((a, b) => beamCost(a, gM) - beamCost(b, gM))[0];
+          const dd = (xs) => { const a = designGroup(xs, f.mat, gM)?.t, u = up(xs); return a && u ? (beamCost(a, gM) <= beamCost(u, gM) ? a : u) : a ?? u; };
+          const d0 = dd(all) ?? (can.length < all.length && can.length ? dd(can) : null), d = d0 ? { t: d0 } : null, t = d ? d.t : big;
+          memo.set(key, { t, inc: beamCost(t, g) * (L(A) + L(B)) - beamCost(A.t, g) * L(A) - beamCost(B.t, g) * L(B) + (d ? 0 : 1e9) }); }
+        const m = memo.get(key); if (!bestM || m.inc < bestM.inc) bestM = { ...m, j };
+      }
+      const A = cl[bestM.j], B = cl[bestM.j + 1];
+      cl = [...cl.filter((c) => c !== A && c !== B), { id: `(${A.id}+${B.id})`, t: bestM.t, sps: [...A.sps, ...B.sps] }];
+    }
+    const tt = cl.map((c) => ({ ...c.t, auto: true })).sort((a, b) => a.b * a.h - b.b * b.h || a.h - b.h || beamCost(a, g) - beamCost(b, g)).map((t, i) => ({ ...t, name: `B${i + 1}` }));
+    pr = pruneUnusedTypes({ ...f, beamTypes: tt, floors: pr.floors });
+  }
+  // repair in place (never a new type): each failing span that something within the limits can carry goes to the type whose growth
+  // (bars / stirrups, same b × h) to carry its own spans + this one costs least
+  const gB = gM;
+  for (let pass = 0; pass < 3; pass++) {
+    const rr = pr.res ?? analyzeFrame({ ...f, beamTypes: pr.beamTypes, floors: pr.floors }), all = rr.floors.flatMap((a) => a.spans).map((sp) => ({ ...sp, vDone: true }));
+    const fail = all.filter((sp) => !sp.ok && possible(sp));
+    if (!fail.length) break;
+    const tt = pr.beamTypes.map((t) => ({ ...t })), extra = tt.map(() => []); let grew = false;
+    for (const sp of fail) {
+      let bestG = null;
+      tt.forEach((t, ti) => {
+        const mine = [...all.filter((x) => x.typeIdx === ti && (x.ok || possible(x)) && x !== sp), ...extra[ti], sp];
+        const grown = stirrupGrow(mine, t, f.mat, gB) ?? designBH(mine, t.b, t.h, parseBars(t.top)?.bar ?? "DB 12", f.mat, gB, t)
+          ?? gB.bars.map((bar) => designBH(mine, t.b, t.h, bar, f.mat, gB)).filter(Boolean).sort((a, b) => beamCost(a, gB) - beamCost(b, gB))[0];
+        if (!grown) return;
+        const inc = (beamCost(grown, gB) - beamCost(t, gB)) * mine.reduce((s, x) => s + x.len, 0);
+        if (!bestG || inc < bestG.inc) bestG = { ti, grown, inc };
+      });
+      if (bestG) { tt[bestG.ti] = { ...tt[bestG.ti], ...bestG.grown, name: tt[bestG.ti].name }; extra[bestG.ti].push(sp); grew = true; }
+    }
+    if (!grew) break;
+    const cand = pruneUnusedTypes({ ...f, beamTypes: tt, floors: pr.floors }), rc = cand.res ?? analyzeFrame({ ...f, beamTypes: cand.beamTypes, floors: cand.floors });
+    if (rc.floors.flatMap((a) => a.spans).filter((x) => x.ok).length < all.filter((x) => x.ok).length) break;
+    pr = cand;
+  }
+  return pr;
 }
 
 // drop beam types that no span uses (user 2026-11-05: the applied set showed types with 0 spans). Removing a type can change which

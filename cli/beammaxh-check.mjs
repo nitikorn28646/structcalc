@@ -26,6 +26,11 @@ for (const mode of ["steel", "cost"]) for (const hm of [0.5, 0.4]) {
   const r2 = analyzeFrame({ ...fr, beamTypes: fz.beamTypes, floors: fz.floors }), sp2 = r2.floors.flatMap((a) => a.spans);
   ok(sp2.filter((s) => s.ok).length === sp.filter((s) => s.ok).length, `${mode} ${hm}: fresh analysis same pass count`);
   ok(sp2.every((s) => s.ok || s.check), `${mode} ${hm}: failing spans carry their check`);
+  ok(g.beamTypes.length <= 3 && g.beamTypes.every((t) => Math.abs(t.b - 0.2) < 1e-9), `${mode} ${hm}: strict — ≤ 3 types, only the ticked width 20`);
+  const ng = sp2.filter((s) => !s.ok);
+  ok(ng.length === g.suggest.length && g.suggest.every((x) => !x.b || x.h > hm + 1e-9 || x.b > 0.2 + 1e-9), `${mode} ${hm}: every NG span listed, its suggestion is outside the limits (${g.suggest.map((x) => `${x.id} ${x.b}×${x.h}`).join(", ")})`);
   console.log(`  ${mode} ≤${hm * 100}: ${g.beamTypes.length} types, pass ${sp2.filter((s) => s.ok).length}/${sp2.length}`);
 }
+{ const fr = { ...pj.frame, beamMaxH: 0.5, beamWidthFallback: true }, g = generateBeamTypes(fr, 3), fz = finalizeGenerated(fr, g), sp = fz.res.floors.flatMap((a) => a.spans);
+  ok(sp.every((s) => s.ok) && g.beamTypes.length <= 3 && g.beamTypes.every((t) => t.h <= 0.5 + 1e-9), `fallback ticked ≤ 0.50: all pass with ≤ 3 types (${g.beamTypes.map((t) => t.b + "x" + t.h).join(" ")}) ${sp.filter((s) => s.ok).length}/${sp.length}`); }
 console.log(`beammaxh-check ${n - fail}/${n}`); if (fail) process.exit(1);
