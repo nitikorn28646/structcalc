@@ -430,6 +430,17 @@ function capTypes(f, pr, k, g) {
         const inc = (beamCost(grown, gB) - beamCost(t, gB)) * mine.reduce((s, x) => s + x.len, 0);
         if (!bestG || inc < bestG.inc) bestG = { ti, grown, inc };
       });
+      // no type of its own b × h can grow to carry it (e.g. it needs 25 × 60 and there is no 25 × 60 type): the type whose re-design for
+      // its spans + this one (any section within the limits) costs least takes the new section — the count stays
+      if (!bestG) tt.forEach((t, ti) => {
+        const mine = [...all.filter((x) => x.typeIdx === ti && (x.ok || possible(x)) && x !== sp), ...extra[ti], sp];
+        const own = designGroup([sp], f.mat, gB)?.t;
+        const c = [designGroup(mine, f.mat, gB)?.t, ...(own ? gB.bars.flatMap((bar) => [designBH(mine, own.b, own.h, bar, f.mat, gB, { ...t, b: own.b, h: own.h }), designBH(mine, own.b, own.h, bar, f.mat, gB)]) : [])]
+          .filter(Boolean).sort((a, b) => beamCost(a, gB) - beamCost(b, gB));
+        const d = c[0] ? { t: c[0] } : null; if (!d) return;
+        const inc = (beamCost(d.t, gB) - beamCost(t, gB)) * mine.reduce((s2, x) => s2 + x.len, 0);
+        if (!bestG || inc < bestG.inc) bestG = { ti, grown: d.t, inc };
+      });
       if (bestG) { tt[bestG.ti] = { ...tt[bestG.ti], ...bestG.grown, name: tt[bestG.ti].name }; extra[bestG.ti].push(sp); grew = true; }
     }
     if (!grew) break;
