@@ -1208,3 +1208,6 @@ widthGen without frame.beamWidthFallback = ticked widths only, no fallback width
 and generateBeamTypes returns suggest [{floor, id, len, b, h}] = smallest section outside the limits (told in the message, never applied).
 Checkbox "ไม่ผ่านให้ใช้กว้างอื่นได้" (beamWidthFallback) = old behaviour (merges may then use wide / big sections). Pichai (20/25, ≤ 50): k 1 → 1,
 k 12 → 11 types, 62/65 (GB 2-3, 6-2, 8-3 L 5 m need 20×60–70); บุญมี k 1–4: 29/29. Repair fallback: a failing span no type of its own b × h can carry → the type whose re-design (its spans + this one, any section in the limits, also grown from its bars) costs least takes the new section. Pichai ≤ 0.60 (user choice): k 3 → 20×40 / 20×50 / 20×60, 65/65 (k 5–8 also 65/65). beamtypes / beammaxh checks updated. Generation ~20–30 s on Pichai.
+PROJECT DIALOG (2026-12-17, user "กดแก้ไม่ได้ มันเด้งออก · หมายเลขคานคืออะไร"): App ProjectDialog closes only on a click that starts AND ends on the
+backdrop (a text selection released outside the box closed it); "หมายเลขคาน" / "ชั้น" only in the single beam tool (beamTool = mod "beam"); labels
+ชื่อโครงการ / สถานที่ก่อสร้าง / วิศวกรผู้คำนวณ. E2E 47/47.

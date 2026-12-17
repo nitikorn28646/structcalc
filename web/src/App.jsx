@@ -191,17 +191,22 @@ function ReportQA({ frame, roof, project, onProject }) {
   );
 }
 
-function ProjectDialog({ st, set, onClose }) {
+function ProjectDialog({ st, set, onClose, beamTool = false }) {
+  // close only on a click that STARTS and ends on the dark backdrop (user 2026-12-17: selecting text in a field and releasing the mouse
+  // outside the box closed the dialog); beam no. / floor belong to the single beam tool only
+  const down = useRef(false);
+  const fields = [["name", "ชื่อโครงการ"], ["owner", "เจ้าของ"], ["location", "สถานที่ก่อสร้าง"], ["engineer", "วิศวกรผู้คำนวณ"],
+    ["license", "เลขทะเบียน"], ...(beamTool ? [["beamNo", "หมายเลขคาน"], ["floor", "ชั้น"]] : []), ["date", "วันที่"]];
   return (
-    <div className="fixed inset-0 z-30 grid place-items-center bg-black/50 p-4" onClick={onClose}>
-      <div className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-xl" onClick={(e) => e.stopPropagation()}>
+    <div className="fixed inset-0 z-30 grid place-items-center bg-black/50 p-4" onMouseDown={(e) => { down.current = e.target === e.currentTarget; }}
+      onClick={(e) => { if (down.current && e.target === e.currentTarget) onClose(); down.current = false; }}>
+      <div className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-xl">
         <div className="mb-4 flex items-center justify-between">
           <h2 className="text-lg font-semibold">ข้อมูลโครงการ</h2>
           <button onClick={onClose} className="text-gray-400 hover:text-gray-600"><X className="h-5 w-5" /></button>
         </div>
         <div className="grid grid-cols-2 gap-3">
-          {[["name", "โครงการ"], ["owner", "เจ้าของ"], ["location", "สถานที่"], ["engineer", "วิศวกร"],
-            ["license", "เลขทะเบียน"], ["beamNo", "หมายเลขคาน"], ["floor", "ชั้น"], ["date", "วันที่"]].map(([k, l]) => (
+          {fields.map(([k, l]) => (
             <div key={k} className={["name", "location"].includes(k) ? "col-span-2" : ""}>
               <Field label={l}><TextInput value={st.project[k]} onChange={(v) => set(`project.${k}`, v)} /></Field>
             </div>
@@ -726,7 +731,7 @@ export default function App() {
           </ErrorBoundary>
         </div>
       </div>
-      {projOpen && <ProjectDialog st={st} set={set} onClose={() => setProjOpen(false)} />}
+      {projOpen && <ProjectDialog st={st} set={set} beamTool={mod === "beam"} onClose={() => setProjOpen(false)} />}
       {viewOpen && (
         <div className="fixed inset-0 z-30 grid place-items-center bg-black/50 p-6" onClick={() => setViewOpen(false)}>
           <div className="flex h-full max-h-[860px] w-full max-w-[1500px] flex-col rounded-2xl bg-white p-5 shadow-xl" onClick={(e) => e.stopPropagation()}>
