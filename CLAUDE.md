@@ -1211,3 +1211,7 @@ k 12 → 11 types, 62/65 (GB 2-3, 6-2, 8-3 L 5 m need 20×60–70); บุญม
 PROJECT DIALOG (2026-12-17, user "กดแก้ไม่ได้ มันเด้งออก · หมายเลขคานคืออะไร"): App ProjectDialog closes only on a click that starts AND ends on the
 backdrop (a text selection released outside the box closed it); "หมายเลขคาน" / "ชั้น" only in the single beam tool (beamTool = mod "beam"); labels
 ชื่อโครงการ / สถานที่ก่อสร้าง / วิศวกรผู้คำนวณ. E2E 47/47.
+PRINT IN THE FRAME (2026-12-17, user "เปิดแท็บใหม่ค้าง" + "Cannot read properties of null (reading 'getBoundingClientRect')"): ReportKit printReport = one paging at a
+time (a second press while Paged.js was laying out cleared #print-root → that error; reproduced, fixed); App print box "เปิดในแท็บใหม่" writes the
+book into an about:blank popup (document.write, same origin) instead of opening a blob: URL from the sandboxed frame (blank / endless tab), blob
+only as a fallback; the book has an on-screen bar "พิมพ์ / บันทึก PDF" + Ctrl+P hint (hidden in print), auto print in try. E2E 47/47.

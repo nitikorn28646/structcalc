@@ -41,7 +41,15 @@ const PAGE_CSS = `
 `;
 
 // Paginate the hidden report into #print-root, print, then clean up.
-export async function printReport({ dialog = true, standalone = false } = {}) {
+// one paging at a time: a second press while Paged.js is still laying out cleared #print-root under it
+// ("Cannot read properties of null (reading 'getBoundingClientRect')", user 2026-12-17)
+let paging = null;
+export function printReport(opt = {}) {
+  if (paging) return paging;
+  paging = printReportOnce(opt).finally(() => { paging = null; });
+  return paging;
+}
+async function printReportOnce({ dialog = true, standalone = false } = {}) {
   // every report block of the hidden print area (the workflow prints roof + structure); not the on-screen preview in <main>
   // 3D figures (WebGL canvases, preserveDrawingBuffer) become pictures — the paged copy is made from HTML text
   const still = (e) => { const c = e.cloneNode(true), a = [...e.querySelectorAll("canvas")], b = [...c.querySelectorAll("canvas")];
@@ -75,7 +83,13 @@ export async function printReport({ dialog = true, standalone = false } = {}) {
       pg.setAttribute("style", decl.join("; "));
     }
     const html = `<!doctype html><html lang="th" class="printing"><head><meta charset="utf-8"><title>${document.title.replace(/</g, "")}</title>${css}</head><body>${root.outerHTML}`
-      + `<script>window.addEventListener("load",function(){setTimeout(function(){window.print()},600)})<\/script></body></html>`;
+      // a bar on screen (hidden when printing): print button + Ctrl+P hint — inside a sandboxed popup window.print may be blocked,
+      // the browser's own Ctrl+P still works (user 2026-12-17: the new tab "hung")
+      + `<div id="sc-printbar" style="position:fixed;top:0;left:0;right:0;z-index:99;background:#1f3a5f;color:#fff;font:14px sans-serif;padding:8px 12px;display:flex;gap:12px;align-items:center">`
+      + `<button onclick="try{window.print()}catch(e){}" style="background:#fff;color:#1f3a5f;border:0;border-radius:6px;padding:6px 14px;font-weight:600;cursor:pointer">พิมพ์ / บันทึก PDF</button>`
+      + `<span>ถ้ากดแล้วไม่ขึ้น ให้กด Ctrl+P (Mac: ⌘+P) แล้วเลือก "บันทึกเป็น PDF" · ขนาด A4</span></div>`
+      + `<style>@media print{#sc-printbar{display:none!important}}@media screen{body{padding-top:44px}}</style>`
+      + `<script>window.addEventListener("load",function(){setTimeout(function(){try{window.print()}catch(e){}},800)})<\/script></body></html>`;
     done();
     return html;
   }

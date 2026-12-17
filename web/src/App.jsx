@@ -386,6 +386,7 @@ export default function App() {
   const [printBox, setPrintBox] = useState(null);
   const onPrint = async () => {
     if (!framed) return printReport();
+    if (printBox?.busy) return; // already laying out
     setPrintBox({ busy: true });
     try {
       const html = await printReport({ standalone: true }), pages = (html.match(/class="pagedjs_page[ "]/g) ?? []).length;
@@ -610,7 +611,12 @@ export default function App() {
             {printBox.busy ? <p className="text-[13px] text-gray-600">กำลังจัดหน้ารายการคำนวณ…</p> : <>
             <p className="text-[13px] text-gray-600">หน้าเว็บนี้เปิดอยู่ในกรอบของ claude.ai ซึ่งไม่ยอมให้สั่งพิมพ์ จัดหน้ารายการคำนวณเป็นไฟล์ <b>{printBox.name}</b> แล้ว ({printBox.pages} หน้า) — เปิดไฟล์นั้นแล้วหน้าต่างพิมพ์จะขึ้นเอง เลือก "บันทึกเป็น PDF":</p>
             <div className="flex flex-wrap gap-2 text-[13px]">
-              <button onClick={() => { const w = window.open(printBox.url, "_blank"); if (!w) setNotice({ ok: false, text: "เปิดแท็บใหม่ไม่ได้ (ถูกบล็อก) — ใช้ปุ่มดาวน์โหลด" }); }} className="rounded-md bg-brand-500 px-3 py-1.5 font-medium text-white">เปิดในแท็บใหม่แล้วพิมพ์</button>
+              <button onClick={() => {
+                // write the book into an about:blank tab (same origin as this page) — a blob: URL made inside the sandboxed claude.ai
+                // frame opened as an empty / endless tab (user 2026-12-17 "ค้าง"); blob only as the fallback
+                let w = null; try { w = window.open("", "_blank"); } catch { w = null; }
+                if (w) { try { w.document.open(); w.document.write(printBox.html); w.document.close(); setPrintBox(null); return; } catch { try { w.location.href = printBox.url; return; } catch { /* below */ } } }
+                setNotice({ ok: false, text: "เปิดแท็บใหม่ไม่ได้ (เบราว์เซอร์บล็อกป๊อปอัป) — อนุญาตป๊อปอัปของหน้านี้ หรือใช้โปรแกรมในเครื่อง localhost" }); }} className="rounded-md bg-brand-500 px-3 py-1.5 font-medium text-white">เปิดในแท็บใหม่แล้วพิมพ์</button>
               <button onClick={async () => { const r = await saveFile(printBox.name, printBox.html); if (r?.status === "saved") setNotice({ ok: true, text: `บันทึก ${printBox.name} แล้ว — ดับเบิลคลิกเปิด หน้าต่างพิมพ์จะขึ้นเอง` }); else if (r?.status === "error") setNotice({ ok: false, text: r.message }); else if (!r) { const a = Object.assign(document.createElement("a"), { href: printBox.url, download: printBox.name }); a.click(); } }} className="rounded-md px-3 py-1.5 ring-1 ring-gray-300">บันทึกไฟล์รายงาน (.html)</button>
             </div>
             <p className="text-[11px] text-gray-500">ไฟล์ที่ดาวน์โหลด: ดับเบิลคลิกเปิดใน Chrome / Edge → หน้าต่างพิมพ์ขึ้นเอง (หรือกด Ctrl+P) → ปลายทาง "บันทึกเป็น PDF" · ขนาดกระดาษ A4 ตั้งไว้ในไฟล์แล้ว · ถ้ารันโปรแกรมบนเครื่องตัวเอง ปุ่มพิมพ์จะเปิดหน้าต่างพิมพ์ตรง</p></>}
