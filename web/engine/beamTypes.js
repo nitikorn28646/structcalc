@@ -47,11 +47,20 @@ export function designBH(sps, b, h, bar, mat, g, start = null) {
     Object.assign(t, { sSup: start.sSup, sMid: start.sMid });
   }
   for (let it = 0; it < 40; it++) {
+    // ACI 318-11 12.11.1: at least 1/3 of the bottom bars run into the support → extras beyond twice the through bars become through bars
+    while (3 * nB < nB + xB) { nB++; xB--; }
     Object.assign(t, { top: bars(nT, bar), bot: bars(nB, bar), topX: bars(xT, bar), botX: bars(xB, bar), st: g.stirrups[si][0], stSets: g.stirrups[si][1] });
     // bar count limits of this size (user: bottom 5, top 3): bottom bars in all; top = the bars running through, extra top bars at the
     // supports may bring the top up to the bottom limit — then the next bar size, then the next section
     if (nB + xB > (g.maxBot ?? 99) || nT > (g.maxTop ?? 99) || nT + xT > (g.maxBot ?? 99)) return null;
-    if (!fitsLayers(t, mat, g)) return null;
+    if (!fitsLayers(t, mat, g)) {
+      // steel first (user 2026-12-17): a bar left alone in an upper layer (e.g. 3 through + 1 extra in b 0.20) — one more extra bar of
+      // the same size on that face makes it a pair (steel only grows) before giving up on this section
+      const fix = g.mode === "steel" ? [[1, 0], [0, 1], [1, 1]].find(([a, c]) => fitsLayers({ ...t, topX: bars(xT + a, bar), botX: bars(xB + c, bar) }, mat, g)) : null;
+      if (!fix) return null;
+      xT += fix[0]; xB += fix[1]; Object.assign(t, { topX: bars(xT, bar), botX: bars(xB, bar) });
+      if (nB + xB > (g.maxBot ?? 99) || nT + xT > (g.maxBot ?? 99)) return null;
+    }
     const cs = sps.map((sp) => checkEnv(t, robustSpan(sp), mat));
     if (cs.every((c) => c.ok)) return { ...t };
     let grew = false; const n0 = [nT, nB, xT, xB];
@@ -59,10 +68,12 @@ export function designBH(sps, b, h, bar, mat, g, start = null) {
       if (c.defl?.ok === false && g.mode === "steel" && !c.error) { xB++; if (c.sup) xT++; grew = true; continue; } // steel first: more bars stiffen the cracked section (Branson)
       if (c.error || c.defl?.ok === false || c.mid?.minDepthOk === false || c.sup?.minDepthOk === false) return null; // needs another b × h
       const m = c.mid, s = c.sup;
-      if (m && (m.botOk === false || m.doublyCheck !== "OK" || m.AsMinOk === false)) { xB++; grew = true; } // As,min too: more bars, not a bigger size
-      if (m && m.topOk === false) { nT++; grew = true; }
-      if (s && (s.botOk === false || (s.doublyCheck && s.doublyCheck !== "OK") || s.AsMinOk === false)) { xT++; grew = true; }
-      if (s && s.topOk === false) { nB++; grew = true; }
+      // a bar running through serves both sections (user 2026-12-17, span 9-2: mid-span needed bottom tension AND the support needed
+      // bottom compression → one more THROUGH bar, not an extra that stops before the support): when both faces ask, grow the through bars
+      const midBot = m && (m.botOk === false || m.doublyCheck !== "OK" || m.AsMinOk === false), supBot = s && s.topOk === false;
+      const supTop = s && (s.botOk === false || (s.doublyCheck && s.doublyCheck !== "OK") || s.AsMinOk === false), midTop = m && m.topOk === false;
+      if (g.mode === "steel" && midBot && supBot) { nB++; grew = true; } else { if (midBot) { xB++; grew = true; } if (supBot) { nB++; grew = true; } } // As,min too: more bars, not a bigger size
+      if (g.mode === "steel" && midTop && supTop) { nT++; grew = true; } else { if (midTop) { nT++; grew = true; } if (supTop) { xT++; grew = true; } }
       if ([m, s].some((r) => r && (r.compBarsOk === false || r.barsFit === false))) return null; // needs another b × h (audit F1 / F5)
       for (const r of [m, s]) if (r?.torsionAciOk === false && r.torsionAci.extraFace > 0 && (typeof r.reqBot !== "number" || r.provBot < r.reqBot + r.torsionAci.extraFace || r.provTop < r.reqTop + r.torsionAci.extraFace)) { if (r === m) { xB++; nT++; } else { xT++; nB++; } grew = true; } // torsion longitudinal bars
       if (m?.stressOk === false) { xB++; if (g.mode === "steel") nT++; grew = true; } // steel first: compression bars lower the concrete stress
@@ -124,7 +135,18 @@ const optMode = (g) => g.mode === "cost" || g.mode === "steel";
 // list are a FALLBACK only — tried for spans no allowed width carries up to the normal depth limit (then the big sections), flagged wide
 export const ALL_WIDTHS = [0.2, 0.25, 0.3];
 export const allowedWidths = (frame) => { const w = (frame?.beamWidths ?? []).filter((x) => x > 0); return w.length ? [...new Set(w)].sort((a, b) => a - b) : [0.2]; };
-export function widthGen(g, frame) {
+// depth limit (user 2026-12-17: "ไม่อยากให้คานลึกเกิน 50"): frame.beamMaxH (m, null = no limit) — every section list of the generator
+// (normal, fallback widths, big sections) keeps only depths ≤ the limit; spans nothing within it carries stay failing (shown as such)
+export const maxDepth = (frame) => { const v = Number(frame?.beamMaxH); return v > 0 ? v : null; };
+function depthCap(g, hm) {
+  if (!hm) return g;
+  const okH = (h) => h <= hm + 1e-9, okS = (x) => okH(x[1]);
+  const depths = g.depths ? g.depths.filter(okH) : g.depths;
+  return { ...g, maxH: hm, ...(g.depths ? { depths: depths.length ? depths : [hm] } : {}), ...(g.bigDepths ? { bigDepths: g.bigDepths.filter(okH) } : {}),
+    ...(g.prefer ? { prefer: g.prefer.filter(okS) } : {}), ...(g.sections ? { sections: g.sections.filter(okS) } : {}), ...(g.bigSections ? { bigSections: g.bigSections.filter(okS) } : {}) };
+}
+export function widthGen(g0, frame) {
+  const g = depthCap(g0, maxDepth(frame));
   const allow = allowedWidths(frame), inA = (b) => allow.some((x) => Math.abs(x - b) < 1e-9);
   if (optMode(g)) { const ws = [...new Set([...g.widths, ...ALL_WIDTHS])].sort((a, b) => a - b);
     return { ...g, widths: ws.filter(inA), wideWidths: ws.filter((b) => !inA(b)), prefer: (g.prefer ?? []).filter((p) => inA(p[0])) }; }

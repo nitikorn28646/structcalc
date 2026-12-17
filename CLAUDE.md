@@ -1193,3 +1193,10 @@ LAW CHECK (2026-12-16, user "อันไหนขัดกับ พรบ ว�
 top level 100, stairs < 200, steel roof < 50); report law list fixed in FrameReport + WorkReport (กฎกระทรวงฐานราก 2566 added, ว.ส.ท. 1007-34 instead of "2517",
 มยผ. when lateral on, live-load line; "≤ 65 ตามกฎกระทรวง" only in law mode); StatusSummary scope: seismic ductile detailing (กฎกระทรวง 2564) and the source of
 qa / pile loads. E2E new house 99.8 → 102.2 t (re-saved). Yasothon file keeps live 30 (warned). Still open: 2566 allowable stresses / stair live / combos — ask the user for the PDF.
+BEAM DEPTH LIMIT (2026-12-17, user "เจ้านายไม่อยากให้คานลึกเกิน 50x20"): frame.beamMaxH (m, null = no limit; step 7 Type คาน select "ลึกไม่เกิน"
+ไม่จำกัด / 40 … 80) — beamTypes widthGen → depthCap filters every generator list (depths, big depths, prefer, habit sections, big sections);
+spans nothing within the limit carries stay failing with the reason (message names the limit). designBH fixes (steel mode): one more THROUGH bar
+when mid-span needs bottom tension and the support needs bottom compression (was an extra that stops before the support → 20×50 missed);
+a bar alone in an upper layer → +1 extra on that face before giving up the section; ≥ 1/3 of the bottom bars run through (ACI 12.11.1).
+Test cli/beammaxh-check.mjs (in the gate). User's house (บุญมี) ≤ 0.50: 29/29, only the two front spans on y 8.5 need 25×50 (M− 5.0 t-m at
+(7.25, 8.5): 20×50 with fc ≤ 65 needs As′ beyond what fits — checked by hand); audit-detail all ok. Yasothon ≤ 0.50: 57/57.
