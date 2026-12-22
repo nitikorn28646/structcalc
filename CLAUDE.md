@@ -1219,3 +1219,6 @@ TYPED PILE-CAP SIZE WINS (2026-12-22, user "ทำขนาดเท่าแบ
 designFooting) → the typed cap length is used as is (like the width); default path / Excel unchanged. frame.js: 1–2 pile caps check pile face → cap edge ≥ 15 cm
 both ways (r.edgeOk in capOk; practice, UNVERIFIED vs ว.ส.ท.). Step 8 type table: pile spacing typed in METRES (stored k = spacing / pile size). 2×S-22 @0.70,
 1.40×0.70×0.50, 6-DB16 / 11-DB12 passes at 30–35 t (law mode f'c 170); near 40 t the pier bearing fails (1.60×0.80 too). Capsearch lengths ≥ the rule (unchanged).
+STEP-JOINT SHEET VERDICT (2026-12-22, user "ทำไมรายการคำนวณขึ้นไม่ผ่าน"): the check sheet counted the row "ldh ≤ column − 5 cm" as a failure although a hook that
+does not fit only switches the support check to h − Δ (engine span ok never used it). CheckSheets stepRows: that row is "info" when c.step exists
+(ReportKit CheckSheet shows "ใช้ h − Δ", not counted); the verdict = the real checks incl. "หัวเสาผ่านทั้งความลึกเต็ม และ h − Δ".

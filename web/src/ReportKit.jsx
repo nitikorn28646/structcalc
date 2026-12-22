@@ -339,7 +339,7 @@ export function CheckSheet({ id, title, sub, info = [], input = [], forces = [],
           <tbody>{checks.map(([th, d, c, un, okc], i) => (
             <tr key={i} className={`border-b border-[#eaecf0] ${i === gi ? "font-semibold" : ""}`}><td className="py-[2px] pr-2">{th}</td><td className="text-right tabular-nums">{typeof d === "number" ? num(d, Math.abs(d) >= 100 ? 0 : 2) : d}</td>
               <td className="text-right tabular-nums">{typeof c === "number" ? num(c, Math.abs(c) >= 100 ? 0 : 2) : c}</td><td className="pl-2 text-[#667085]">{un}</td>
-              <td className="text-right tabular-nums">{rat[i] != null ? `${num(rat[i] * 100, 1)}%` : "-"}</td><td className="text-right"><Chip ok={okc !== false} /></td></tr>))}</tbody></table>
+              <td className="text-right tabular-nums">{rat[i] != null ? `${num(rat[i] * 100, 1)}%` : "-"}</td><td className="text-right">{okc === "info" ? <span className="text-[8pt] text-[#667085]">ใช้ h − Δ</span> : <Chip ok={okc !== false} />}</td></tr>))}</tbody></table>
       </Part>}
       <Part k="6" th="ผลการตรวจสอบ" en="Final result">
         <div className="flex items-center gap-4 border-b border-[#eaecf0] py-1">
