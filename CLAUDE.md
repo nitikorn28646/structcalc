@@ -1222,3 +1222,5 @@ both ways (r.edgeOk in capOk; practice, UNVERIFIED vs ว.ส.ท.). Step 8 type
 STEP-JOINT SHEET VERDICT (2026-12-22, user "ทำไมรายการคำนวณขึ้นไม่ผ่าน"): the check sheet counted the row "ldh ≤ column − 5 cm" as a failure although a hook that
 does not fit only switches the support check to h − Δ (engine span ok never used it). CheckSheets stepRows: that row is "info" when c.step exists
 (ReportKit CheckSheet shows "ใช้ h − Δ", not counted); the verdict = the real checks incl. "หัวเสาผ่านทั้งความลึกเต็ม และ h − Δ".
+EDGE RULE NARROWED (2026-12-22, user "ทำไมหลังนี้ไม่ผ่าน เเต่ก่อนผ่าน": 1×S-22 0.50 cap → edge 14 cm failed the new rule): r.edgeOk only for 2-pile caps along the
+length (the dimension capExact lets the engineer shorten below the sheet rule); 1-pile caps and widths keep the sheet sizing as before.

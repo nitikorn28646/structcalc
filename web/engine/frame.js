@@ -193,7 +193,8 @@ export function designFooting(P, pier, mat, fo = DEFAULT_FOOTING, Mx = 0, My = 0
       }
       const r = capAnchorage(pileCap(inp), inp), u = r.Ptmax / r.Pallow;
       // typed cap sizes win (user 2026-12-22): pile face to the cap edge ≥ 15 cm both ways (common practice, UNVERIFIED vs ว.ส.ท.)
-      if (n <= 2) { const half = n === 2 ? s / 2 : 0; r.edgeX = r.Bx / 2 - half - b / 2; r.edgeY = r.By / 2 - b / 2; r.edgeOk = Math.min(r.edgeX, r.edgeY) >= 0.15 - 1e-9; }
+      // only the 2-pile length typed shorter than the sheet rule (capExact) is checked; 1-pile caps / widths keep the sheet sizing (user 2026-12-22: F2 1×S-22 0.50 passed before)
+      if (n === 2) { r.edgeX = r.Bx / 2 - s / 2 - b / 2; r.edgeOk = r.edgeX >= 0.15 - 1e-9; }
       r.limOk = u <= (fo.utilMax ?? 1) + 1e-9; // pile load ≤ the engineer's limit of the safe load
       const ok = capOk(r, n) && r.limOk;
       if (tt.nb > 1) r.longText = `${r.nLong}-${inp.longBar} @ ${inp.sLong.toFixed(3)}`;
