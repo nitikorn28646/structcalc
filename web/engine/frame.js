@@ -195,6 +195,12 @@ export function designFooting(P, pier, mat, fo = DEFAULT_FOOTING, Mx = 0, My = 0
       // typed cap sizes win (user 2026-12-22): pile face to the cap edge ≥ 15 cm both ways (common practice, UNVERIFIED vs ว.ส.ท.)
       // only the 2-pile length typed shorter than the sheet rule (capExact) is checked; 1-pile caps / widths keep the sheet sizing (user 2026-12-22: F2 1×S-22 0.50 passed before)
       if (n === 2) { r.edgeX = r.Bx / 2 - s / 2 - b / 2; r.edgeOk = r.edgeX >= 0.15 - 1e-9; }
+      // one-pile basket คว่ำ (2026-12-22): the sheet's minimum 0.002·B·t is a gross-section (shrinkage) ratio, which may be split
+      // between the faces (ACI 318-11 7.12.2.1 → 10.5.4) → top + bottom layers count for it; steel needed for bending stays the bottom layer
+      if (inp.capTop) for (const d of ["L", "S"]) {
+        const min = r[`AsMin${d}`], req = r[`AsReq${d}`], prov = r[`AsProv${d}`];
+        if (min > 0 && prov > 0 && !(req > min + 1e-9)) { r[`AsOk${d}Sheet`] = r[`AsOk${d}`]; r[`AsProv${d}Both`] = 2 * prov; r[`AsOk${d}`] = 2 * prov >= min - 1e-9; }
+      }
       r.limOk = u <= (fo.utilMax ?? 1) + 1e-9; // pile load ≤ the engineer's limit of the safe load
       const ok = capOk(r, n) && r.limOk;
       if (tt.nb > 1) r.longText = `${r.nLong}-${inp.longBar} @ ${inp.sLong.toFixed(3)}`;

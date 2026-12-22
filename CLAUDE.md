@@ -1229,3 +1229,7 @@ the live-load minimum 100 (หลังคาคอนกรีต) applies to t
 PERMIT BOOK WORDING (2026-12-22, user "ไม่ระบุก็ไม่ต้องแจ้งในหน้านี้ ไม่งั้นขออนุญาตไม่ผ่าน"): roof summary box verdict follows the engineer's decisions (WorkReport roofVerdict:
 FAIL left → มีรายการไม่ผ่าน, accepted → "ผ่าน (วิศวกรพิจารณายอมรับ n)", hidden not counted); result cells of hidden items print "-" (RoofReport hidden set, group rows "-"
 only when every failing member is hidden). Report stair sections without dimensions (stairSvg noDims; DXF / step 3 keep them). ACI note shortened to "(ตาม ACI 318-11)".
+ONE-PILE BASKET MIN STEEL (2026-12-22, user's ปาริชาติ drawing F1 0.80×0.80×0.60 8+8 DB12 top + bottom): frame.js after pileCap — with capTop (คว่ำ)
+the sheet minimum 0.002·B·t (gross-section shrinkage ratio, ACI 318-11 7.12.2.1 → 10.5.4, may be split between faces) counts top + bottom layers
+when the minimum governs (r.AsProvLBoth / AsOkLSheet kept); steel needed for bending stays the bottom layer. Check sheet row says "บน + ล่าง ตะกร้อคว่ำ".
+Roof posts: own weight goes into the load each post hands down (no loose post weight → "no column").
