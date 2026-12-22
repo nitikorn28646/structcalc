@@ -590,7 +590,10 @@ export function designRoof(g, fr, roof, d) {
   const lines = raw.map((r) => ({ ...r, id: nPieces[r.k] > 1 ? `inner-${r.k + 1}-${r.piece}` : `inner-${r.k + 1}`, tag: nPieces[r.k] > 1 ? `B${r.k + 1}${r.piece === 1 ? "a" : "b"}` : `B${r.k + 1}`, L: Math.hypot(r.b[0] - r.a[0], r.b[1] - r.a[1]) }));
   for (const c of crossings) warnings.push(`อะเสช่วงใน B${c.main + 1} กับ B${c.sec + 1} ตัดกันที่ (${c.p[0].toFixed(2)}, ${c.p[1].toFixed(2)}) ไม่มีเสา — คิด B${c.sec + 1} (ช่วงยาวกว่า) วางบน B${c.main + 1}`);
   // posts with their loads, each on the first plate found under it: interior plate → wall-plate span → column / wall line
-  const posts = (TS ? [] : fr.posts).filter((pt) => pt.kind === "ดั้ง" || pt.kind === "ตุ๊กตา").map((pt) => ({ ...pt, pp: [pt.x, pt.y], P: postLoad([pt.x, pt.y]) }));
+  // own weight of each post (estimated with the minimum section; the difference to the designed section goes down where it stands)
+  // is part of the load it hands to what it stands on (2026-12-22: the weight of a ดั้ง on an interior plate went straight down → "no column")
+  const postWEst = (SECTIONS.C ?? []).find((x) => x.name === d.minSec)?.w ?? 0;
+  const posts = (TS ? [] : fr.posts).filter((pt) => pt.kind === "ดั้ง" || pt.kind === "ตุ๊กตา").map((pt) => ({ ...pt, pp: [pt.x, pt.y], wEst: pt.len > 0 ? postWEst * (d.counts?.post ?? 2) * pt.len : 0 })).map((po) => ({ ...po, P: postLoad(po.pp) + po.wEst }));
   // a ridge / สะพาน end with no post under it (a gable ridge running out over the verge, the post on the gable wall) hands its reaction to the
   // nearest post on the same line (found by the per-rafter audit 2026-12-16: 2 × 197 kg of a gable roof went nowhere); none → warning, straight down
   const orphan = [];
@@ -969,7 +972,7 @@ export function designRoof(g, fr, roof, d) {
     const po = pick("post", (section) => post({ ...base, section, P: Pall, L, count: d.counts.post }));
     rows.push({ key: "post", label: "ดั้ง / ตุ๊กตา", span: L, r: po, count: d.counts.post, len: fr.totals.post });
     // the posts' own weight goes down where they stand (it was not sent anywhere before, 2026-12-16)
-    for (const x of posts) if (x.len > 0) bearDirect.push({ p: x.pp, P: po.section.w * d.counts.post * x.len, from: `น้ำหนัก${x.kind}` });
+    for (const x of posts) { const extra = x.len > 0 ? po.section.w * d.counts.post * x.len - x.wEst : 0; if (extra > 1e-6) bearDirect.push({ p: x.pp, P: extra, from: `น้ำหนัก${x.kind}` }); }
   }
 
   for (const x of rows) {
