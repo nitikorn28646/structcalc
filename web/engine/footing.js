@@ -212,7 +212,8 @@ export function pileCap(inp) {
   if (n <= 2 && inp.capWidth > 0) r.By = inp.capWidth;
   if (n === 1 && inp.capWidth > 0) r.Bx = inp.capWidth;
   // optional cap length along the pile row (1–2 piles, user 2026-11-06): never shorter than the edge-distance rule above (default path unchanged)
-  if (n <= 2 && inp.capLength > 0) r.Bx = Math.max(r.Bx, inp.capLength);
+  // inp.capExact (workflow, user 2026-12-22 "ให้ขนาดที่พิมพ์ชนะ"): the typed length wins like the width; the edge distance is checked by the caller
+  if (n <= 2 && inp.capLength > 0) r.Bx = inp.capExact ? inp.capLength : Math.max(r.Bx, inp.capLength);
 
   // pile loads
   const sx2 = xs.reduce((a, x) => a + x * x, 0), sy2 = ys.reduce((a, y) => a + y * y, 0);

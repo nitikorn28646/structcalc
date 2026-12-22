@@ -83,7 +83,7 @@ function capAnchorage(r, inp) {
   r.ancOk = L.ok && S.ok;
   return r;
 }
-const capOk = (r, n) => r.pileOk && r.dOk && r.vOk && r.vpOk && r.vppOk && r.AsOkL && r.AsOkS && (n === 1 || (r.perimOk && r.ancOk)) && r.bearingOk;
+const capOk = (r, n) => r.edgeOk !== false && r.pileOk && r.dOk && r.vOk && r.vpOk && r.vppOk && r.AsOkL && r.AsOkS && (n === 1 || (r.perimOk && r.ancOk)) && r.bearingOk;
 // typical safe loads per pile (kg) — the default of every project (user standard 2026-11-04: I-18 = 18 t, I-22 = 22 t, I-26 = 26 t; the
 // rest are starting values); the engineer enters the values of the pile maker / load test (frame.pileLoads)
 export const PILE_SAFE = { "I-18": 18000, "I-22": 22000, "I-26": 26000, "I-30": 45000, "I-35": 55000, "I-40": 70000, "S-16": 14000, "S-18": 18000,
@@ -181,7 +181,7 @@ export function designFooting(P, pier, mat, fo = DEFAULT_FOOTING, Mx = 0, My = 0
     const { n, pile, s: bs, w: capWidth, bar } = tt, b = PILES[pile]?.b ?? Number(String(pile).split("-")[1]) / 100, s = Math.max(0.6, (tt.k ?? fo.spacing) * b);
     const inp = { fcPrime: mat.fcFoot ?? mat.fcPrime, F: mat.F ?? 0.45, capFc: mat.capFc, Es: esFor(mat, "fcFoot"), fy: fo.fy, cover: mat.coverFoot ?? fo.cover, t: tt.t ?? fo.t, Df: Math.max(tt.Df ?? fo.Df, tt.t ?? fo.t), P, Mx, My, gamma: 1800, pier: "rect",
       bx: pier.Bx / 100, by: pier.By / 100, longBar: bar, shortBar: tt.barS ?? fo.bar, sLong: bs > 0.03 ? bs : 0.15, sShort: tt.sS > 0.03 ? tt.sS : bs > 0.03 ? bs : 0.15, dowelBar: pier.mainBar ?? "DB 12", dowelN: pier.n ?? 4, n, pile,
-      pileL: tt.L ?? fo.pileL, fcPile: fo.fcPile, Ptest: safe(pile), sx: s, sy: s, capWidth, capLength: n <= 2 ? tt.len ?? 0 : 0,
+      pileL: tt.L ?? fo.pileL, fcPile: fo.fcPile, Ptest: safe(pile), sx: s, sy: s, capWidth, capLength: n <= 2 ? tt.len ?? 0 : 0, capExact: true,
       // one-pile cap: basket คว่ำ (default, user 2026-12-01: top bars = bottom bars, bent down) or หงาย (bottom only) — detailing, not in the checks
       capTop: n === 1 && (tt.cap ?? "down") === "down" };
     try {
@@ -192,6 +192,8 @@ export function designFooting(P, pier, mat, fo = DEFAULT_FOOTING, Mx = 0, My = 0
         if (tt.nbS > 1) inp.sShort = sp(r0.Bx, tt.nbS);
       }
       const r = capAnchorage(pileCap(inp), inp), u = r.Ptmax / r.Pallow;
+      // typed cap sizes win (user 2026-12-22): pile face to the cap edge ≥ 15 cm both ways (common practice, UNVERIFIED vs ว.ส.ท.)
+      if (n <= 2) { const half = n === 2 ? s / 2 : 0; r.edgeX = r.Bx / 2 - half - b / 2; r.edgeY = r.By / 2 - b / 2; r.edgeOk = Math.min(r.edgeX, r.edgeY) >= 0.15 - 1e-9; }
       r.limOk = u <= (fo.utilMax ?? 1) + 1e-9; // pile load ≤ the engineer's limit of the safe load
       const ok = capOk(r, n) && r.limOk;
       if (tt.nb > 1) r.longText = `${r.nLong}-${inp.longBar} @ ${inp.sLong.toFixed(3)}`;

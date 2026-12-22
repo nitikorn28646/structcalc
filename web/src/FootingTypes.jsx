@@ -25,7 +25,7 @@ const KIND = (p) => (p.startsWith("I-") ? "ไอ (I)" : p.startsWith("SO-") ? "
 const BARS = Object.keys(SLAB_BARS).filter((b) => b.startsWith("DB"));
 // the pile-cap checks that failed, in words (engine/footing.js flags)
 const WHY = { boreOk: "เหล็กเสริมในเข็มเจาะไม่พอ (เพิ่มขนาดเข็ม)", pileOk: "แรงต่อเข็มเกินค่าปลอดภัย", dOk: "ฐานบางไป (ความลึกประสิทธิผล)", vOk: "แรงเฉือนทางเดียว", vpOk: "แรงเฉือนทะลุรอบเสา", vppOk: "แรงเฉือนทะลุรอบเข็ม",
-  AsOkL: "เหล็กแนวยาวไม่พอ", AsOkS: "เหล็กแนวสั้นไม่พอ", perimOk: "แรงยึดเหนี่ยวเหล็ก", ancOk: "ระยะฝังเหล็กไม่พอ (ขยายฐาน / ใช้เหล็กเล็กลง)", bearingOk: "แรงแบกทานใต้เสา", limOk: "แรงต่อเข็มเกินขีดที่กำหนด" };
+  AsOkL: "เหล็กแนวยาวไม่พอ", AsOkS: "เหล็กแนวสั้นไม่พอ", perimOk: "แรงยึดเหนี่ยวเหล็ก", ancOk: "ระยะฝังเหล็กไม่พอ (ขยายฐาน / ใช้เหล็กเล็กลง)", bearingOk: "แรงแบกทานใต้เสา", limOk: "แรงต่อเข็มเกินขีดที่กำหนด", edgeOk: "ผิวเข็มชิดขอบฐานเกินไป (< 15 ซม.) — ขยายฐาน / ลดระยะเข็ม" };
 const WHY_S = { vpFullOk: "เฉือนทะลุ (แรงเต็ม) เกิน — เพิ่มความหนาฐาน", qOk: "แรงดันดินเกิน qa (ขยายฐาน)", qminOk: "แรงดันดินติดลบ — ฐานยก (ขยายฐาน)", dOk: "ฐานบางไป (ความลึกประสิทธิผล)", vOk: "แรงเฉือนทางเดียว", vpOk: "แรงเฉือนทะลุรอบเสา",
   AsOkL: "เหล็กแนวยาวไม่พอ", AsOkS: "เหล็กแนวสั้นไม่พอ", perimOkL: "แรงยึดเหนี่ยวเหล็กแนวยาว", perimOkS: "แรงยึดเหนี่ยวเหล็กแนวสั้น", ancOkL: "ระยะฝังเหล็กแนวยาวไม่พอ",
   ancOkS: "ระยะฝังเหล็กแนวสั้นไม่พอ", perimOkD: "เหล็กเดือยไม่พอ", bearingOk: "แรงแบกทานใต้เสา", limOk: "แรงดันดินเกินขีดที่กำหนด" };
@@ -133,16 +133,18 @@ export function FootingTypes({ frame, set, res, project = {} }) {
           <span className="text-[11px] text-gray-400">ค่าเดียวกับขั้น 6 · ฐานตรวจแรงดันดิน / แรงต่อเข็มด้วย P + Mx + My ทั้งสองแกน และทุกชุดผสมแรงด้านข้างเมื่อเปิดใช้{frame.analysis === "continuous" ? " · ต้องใช้แรงออกแบบแบบค่ามากสุด (โครง 3 มิติ) ในขั้น 7 จึงมีโมเมนต์" : ""}</span>
         </div>
         <p className="mb-1 text-sm font-semibold text-gray-800">1 · Type ฐานรากเสาเข็ม</p>
-        <table className="w-full"><thead><tr>{["ชื่อ", "เข็ม (ต้น)", "ขนาดเข็ม", "หนาฐาน t (ม.)", "ลึก Df (ม.)", "ระยะเข็ม (× ขนาดเข็ม)", "กว้างฐาน (ม.) 1–2 ต้น", "ยาวฐาน (ม.) 1–2 ต้น", "ตะกร้อ (1 ต้น)", "เหล็กแนวยาว", "จำนวน (เส้น)", "@ (ม.)", "เหล็กแนวสั้น", "จำนวน (เส้น)", "@ (ม.)", "ใช้", ""].map((h, i) => <th key={i} className={th}>{h}</th>)}</tr></thead>
+        <table className="w-full"><thead><tr>{["ชื่อ", "เข็ม (ต้น)", "ขนาดเข็ม", "หนาฐาน t (ม.)", "ลึก Df (ม.)", "ระยะเข็ม (ม.)", "กว้างฐาน (ม.) 1–2 ต้น", "ยาวฐาน (ม.) 1–2 ต้น", "ตะกร้อ (1 ต้น)", "เหล็กแนวยาว", "จำนวน (เส้น)", "@ (ม.)", "เหล็กแนวสั้น", "จำนวน (เส้น)", "@ (ม.)", "ใช้", ""].map((h, i) => <th key={i} className={th}>{h}</th>)}</tr></thead>
           <tbody>{pileRows.map(([t, i]) => <tr key={i} className="border-t border-gray-100">
             <td className={td}><input value={t.name} onChange={(e) => put(i, "name", e.target.value)} className={`${box} w-14`} />{t.autoPile && <span title="สร้างอัตโนมัติ — กดสร้างใหม่จะถูกแทน (แก้ช่องใดก็ได้)" className="ml-1 text-[10px] text-brand-500">อัตโนมัติ</span>}{t.stdName && <span title="ขนาดและเหล็กเท่ากับ type มาตรฐาน" className="ml-1 text-[10px] text-gray-500">= มาตรฐาน {t.stdName}</span>}</td>
             <td className={td}><select value={t.n} onChange={(e) => put(i, "n", Number(e.target.value))} className={box}>{[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => <option key={n} value={n}>{n}</option>)}</select></td>
             <td className={td}><select value={t.pile} onChange={(e) => put(i, "pile", e.target.value)} className={box}>{Object.keys(PILES).map((p) => <option key={p} value={p}>{p} · {fmt(safe(p) / 1000, 0)} ตัน</option>)}</select></td>
             <td className={td}><Num v={t.t ?? 0.4} on={(v) => put(i, "t", v)} /></td>
             <td className={td}><Num v={t.Df ?? 1.2} on={(v) => put(i, "Df", v)} step="0.1" /></td>
-            <td className={td}><Num v={t.k ?? 3} on={(v) => put(i, "k", v)} step="0.5" w="w-14" /></td>
+            <td className={td} title={`= ${(t.k ?? 3).toFixed(2)} × ขนาดเข็ม`}>{(() => { const pb = PILES[t.pile]?.b ?? (Number(String(t.pile).split("-")[1]) / 100 || 0.18);
+              // metres (user 2026-12-22: CAD gives 0.70 m, not × pile size); stored as k = spacing / pile size, ≥ 0.60 m in the engine
+              return <Num v={Math.round((t.k ?? 3) * pb * 1000) / 1000} on={(v) => put(i, "k", v / pb)} step="0.05" w="w-14" />; })()}</td>
             <td className={td}>{t.n <= 2 ? <Num v={t.w ?? 0} on={(v) => put(i, "w", v)} step="0.1" w="w-14" /> : <span className="text-gray-400">ตามระยะเข็ม</span>}</td>
-            <td className={td} title="0 = จากระยะเข็ม + ระยะขอบ · ใส่ค่าน้อยกว่าที่ระยะขอบต้องการ โปรแกรมใช้ค่าขั้นต่ำ">{t.n === 2 ? <Num v={t.len ?? 0} on={(v) => put(i, "len", v)} step="0.1" w="w-14" /> : t.n === 1 ? <span className="text-gray-400">= กว้าง</span> : <span className="text-gray-400">ตามระยะเข็ม</span>}</td>
+            <td className={td} title="0 = จากระยะเข็ม + ระยะขอบ · ค่าที่พิมพ์ใช้ตามนั้น (ตรวจผิวเข็มถึงขอบฐาน ≥ 15 ซม.)">{t.n === 2 ? <Num v={t.len ?? 0} on={(v) => put(i, "len", v)} step="0.1" w="w-14" /> : t.n === 1 ? <span className="text-gray-400">= กว้าง</span> : <span className="text-gray-400">ตามระยะเข็ม</span>}</td>
             <td className={td} title="คว่ำ = มีเหล็กบนเท่ากับเหล็กล่าง (งอลง) · หงาย = เหล็กล่างอย่างเดียว — เป็นรายละเอียดในแบบ ไม่นับในการตรวจ">{t.n === 1 ? <select value={t.cap ?? "down"} onChange={(e) => put(i, "cap", e.target.value)} className={box}><option value="down">คว่ำ</option><option value="up">หงาย</option></select> : <span className="text-gray-400">-</span>}</td>
             {barCells(t, i)}
           </tr>)}</tbody></table>

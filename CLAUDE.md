@@ -1215,3 +1215,7 @@ PRINT IN THE FRAME (2026-12-17, user "เปิดแท็บใหม่ค้
 time (a second press while Paged.js was laying out cleared #print-root → that error; reproduced, fixed); App print box "เปิดในแท็บใหม่" writes the
 book into an about:blank popup (document.write, same origin) instead of opening a blob: URL from the sandboxed frame (blank / endless tab), blob
 only as a fallback; the book has an on-screen bar "พิมพ์ / บันทึก PDF" + Ctrl+P hint (hidden in print), auto print in try. E2E 47/47.
+TYPED PILE-CAP SIZE WINS (2026-12-22, user "ทำขนาดเท่าแบบ CAD" — 2×S-22 1.40×0.70 came out 1.50 / 1.60): footing.js pileCap inp.capExact (only set by frame.js
+designFooting) → the typed cap length is used as is (like the width); default path / Excel unchanged. frame.js: 1–2 pile caps check pile face → cap edge ≥ 15 cm
+both ways (r.edgeOk in capOk; practice, UNVERIFIED vs ว.ส.ท.). Step 8 type table: pile spacing typed in METRES (stored k = spacing / pile size). 2×S-22 @0.70,
+1.40×0.70×0.50, 6-DB16 / 11-DB12 passes at 30–35 t (law mode f'c 170); near 40 t the pier bearing fails (1.60×0.80 too). Capsearch lengths ≥ the rule (unchanged).
