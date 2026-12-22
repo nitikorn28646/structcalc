@@ -112,7 +112,7 @@ export function FrameReport({ frame, project, part = "all", nOf = null, res: res
               {mat._law && <li>ออกแบบตามกฎกระทรวง: fc = 0.375 f′c ไม่เกิน 65 กก./ซม.² · ทุกสูตรที่ใช้ √f′c (แรงเฉือน ระยะฝัง แรงแบกทาน แรงบิด) ใช้ f′c ไม่เกิน {fmt(LAW_FC, 1)} กก./ซม.² (= 65 / 0.375) แม้คอนกรีตที่ระบุสูงกว่า · โมดูลัสยืดหยุ่นและอัตราส่วน n ใช้ f′c จริง</li>}
               <li>หน่วยแรงที่ยอมให้: คอนกรีต fc = F·f'c (F = {fmt(mat.F ?? 0.45, 3)}){mat.capFc !== false ? " ไม่เกิน 65 กก./ซม.²" : ""} · เหล็กเสริม fs ตามชั้นคุณภาพ (SR24 1,200 · SD30 1,500 · SD40 {(mat.F ?? 0.45) === 0.45 ? "1,700" : "1,500"} กก./ซม.²) · คอนกรีตหุ้มเหล็กตามมาตรฐาน</li>
             </ol>
-            <p className="mt-1 font-semibold">ข้อตรวจเพิ่มเติมของคาน (ตาม ACI 318-11 ซึ่งเป็นต้นแบบของมาตรฐาน ว.ส.ท. — ยังไม่ได้เทียบเลขข้อกับตัวบท ว.ส.ท.)</p>
+            <p className="mt-1 font-semibold">ข้อตรวจเพิ่มเติมของคาน (ตาม ACI 318-11)</p>
             <ol className="list-decimal pl-5">
               <li>เหล็กปลอกขั้นต่ำเมื่อ V &gt; ½Vc: Av ≥ max(0.2√f′c, 3.5)·b·s/fy และ s ≤ d/2 ≤ 60 ซม. (ข้อ 11.4.5–11.4.6) ยกเว้นคานลึกไม่เกิน 25 ซม.</li>
               <li>แรงบิดแบบท่อผนังบาง: At/s = T/(2·0.85Aoh·fv), เหล็กตามยาว Al = (At/s)·ph·fv/fs และค่าต่ำสุด, s ≤ ph/8 ≤ 30 ซม. (ข้อ 11.5) — แรงบิดจากพื้นยื่นที่มีพื้นหล่อในที่ต่อเนื่องด้านหลังคิดเป็นแรงบิดแบบ compatibility (ข้อ 11.5.2.2)</li>
@@ -225,7 +225,7 @@ export function FrameReport({ frame, project, part = "all", nOf = null, res: res
                   return [`บันได ${i + 1}`, `${fmt(rise, 2)} ม. (${lv(zTop - rise)} → ${lv(zTop)})`, `${fmt(g.Ra, 3)} × ${g.n}`, fmt(g.T, 3), `${fmt(g.runNeed, 2)} / ${fmt(g.Lr, 2)}`, fmt(g.B, 2), fmt(g.comfort, 3), bad.length ? `ไม่ผ่าน: ${bad.join(", ")}` : "ผ่านทุกข้อ", sup + head + foot];
                 })} />
                 <Note>ความสูงบันได = ที่กำหนด หรือความสูงชั้น (ชั้นล่างสุดที่อยู่เหนือดิน: จากดิน ±0.00) · ลูกตั้งจริง = ความสูงบันได ÷ จำนวนลูกตั้ง · ยาวแนวราบ = ลูกนอน × (ลูกตั้งต่อช่วง − 1) · เกณฑ์: ลูกตั้ง ≤ 0.20 ม. ลูกนอน ≥ 0.22 ม. กว้าง ≥ 0.80 ม. 2R + T = 0.60–0.65 ม. · ท้องบันไดออกแบบเป็นช่วงพาดเต็มช่อง (ตาราง "ออกแบบพื้นและบันได")</Note>
-                {an.stairs.map((s0, i) => stairSections(frame, res, k, s0.i ?? i).map((sec) => <Figure key={sec.title} caption={`${sec.title} — เหล็กเสริมจากผลออกแบบท้องบันได${sec.note ? ` · หมายเหตุ: ${sec.note}` : " · คานรับตามแบบโครงสร้าง"}`}><div className="rp-stair" dangerouslySetInnerHTML={{ __html: stairSvgString(sec.model, { px: 120 }) }} /></Figure>))}</>)}
+                {an.stairs.map((s0, i) => stairSections(frame, res, k, s0.i ?? i).map((sec) => <Figure key={sec.title} caption={`${sec.title} — เหล็กเสริมจากผลออกแบบท้องบันได${sec.note ? ` · หมายเหตุ: ${sec.note}` : " · คานรับตามแบบโครงสร้าง"}`}><div className="rp-stair" dangerouslySetInnerHTML={{ __html: stairSvgString(sec.model, { px: 120, noDims: true }) }} /></Figure>))}</>)}
               {o("floors.slabs") && slabs.length > 0 && (<><Sub>ออกแบบพื้นและบันได (โมดูลพื้น WSD)</Sub>
                 <Table head={["แผ่น", "ชนิด", "ช่วง (ม.)", "ขอบต่อเนื่อง", "M สูงสุด (กก.-ม./ม.)", "เหล็กเสริม", "ผล"]}
                   rows={slabs.map((x) => [x.name, x.way ?? ({ C: "พื้นยื่น", ST: "บันได", PS: "PS", GS: "GS" })[x.kind] ?? x.kind, x.S ? `${fmt(x.S, 2)} × ${fmt(x.L, 2)}` : x.L ? fmt(x.L, 2) : "-",

@@ -65,6 +65,8 @@ export function WorkReport({ frame, roof, project }) {
   // result words (ผ่าน / ไม่ผ่าน) per category / roof member group — project.report.marks { "คาน": false, "หลังคา|อะเส": false } (false = "-")
   const marks = project.report?.marks ?? {}, mark = (cat, label = null) => marks[cat] !== false && (label == null || marks[`${cat}|${label}`] !== false);
   const sk = useSkeleton(), rr = hasRoof && sk ? runRoof(roof, sk) : null, st0 = projectStatus(frame, res, rr?.dz ?? null, hasRoof ? roof : null), st = applyDecisions(st0, effectiveFails(st0, project.report));
+  // roof summary box follows the engineer's decisions (hidden items not mentioned, accepted ones named) — user 2026-12-22
+  const roofItems = st.items.filter((x) => x.cat === "หลังคา"), roofHidden = new Set((st.hidden ?? []).filter((x) => x.cat === "หลังคา").map((x) => x.id)), roofVerdict = rr ? { fail: roofItems.filter((x) => x.status === "FAIL").length, acc: roofItems.filter((x) => x.status === "ACC").length } : null;
   // report integrity: a code of the input data (any edit of structure / roof / project data changes it) + the time the book was made
   const stamp = projectStamp(frame, roof, project), made = new Date().toLocaleString("th-TH", { dateStyle: "short", timeStyle: "short" });
   const revs = project.revisions?.length ? project.revisions : [{ rev: "0", date: project.date, desc: "ออกครั้งแรก" }], rev = revs[revs.length - 1];
@@ -101,7 +103,7 @@ export function WorkReport({ frame, roof, project }) {
       <Toc items={toc} />
       {o("project") && <ProjectInfo project={project} frame={frame} res={res} st={st} hasRoof={hasRoof} n={num["c-project"]} statusN={num["c-status"] ?? "-"} stamp={stamp} made={made} revs={revs} o={o} />}
       {parts(["criteria", "lateral", "plans", "analysis"]).length > 0 && <FrameReport frame={frame} project={project} part={parts(["criteria", "lateral", "plans", "analysis"])} nOf={nOf} res={res} overall={st} o={o} mark={mark} />}
-      {hasRoof && o("roof") && <RoofReport roof={roof} project={project} bare nb={num["c-roof"]} mark={mark} />}
+      {hasRoof && o("roof") && <RoofReport roof={roof} project={project} bare nb={num["c-roof"]} mark={mark} verdict={roofVerdict} hidden={roofHidden} />}
       {parts(["floors", "beams", "columns", "footings"]).length > 0 && <FrameReport frame={frame} project={project} part={parts(["floors", "beams", "columns", "footings"])} nOf={nOf} res={res} overall={st} o={o} mark={mark} />}
       {o("status") && <StatusChapter st={st} n={num["c-status"]} o={o} />}
       {parts(["schedules", "appendix"]).length > 0 && <FrameReport frame={frame} project={project} part={parts(["schedules", "appendix"])} nOf={nOf} res={res} overall={st} o={o} mark={mark} />}

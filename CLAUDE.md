@@ -1226,3 +1226,6 @@ EDGE RULE NARROWED (2026-12-22, user "ทำไมหลังนี้ไม่
 length (the dimension capExact lets the engineer shorten below the sheet rule); 1-pile caps and widths keep the sheet sizing as before.
 INPUT CHECK FIXES (2026-12-22, user screenshot of ตรวจก่อนพิมพ์): reportQA validateInput — pile safe loads up to 1,000 t are normal (Ø1.00 230 t was "ผิดปกติ");
 the live-load minimum 100 (หลังคาคอนกรีต) applies to the highest floor that HAS a slab (a wall-plate / columns-only level above no longer makes the RC roof "ที่พักอาศัย 200").
+PERMIT BOOK WORDING (2026-12-22, user "ไม่ระบุก็ไม่ต้องแจ้งในหน้านี้ ไม่งั้นขออนุญาตไม่ผ่าน"): roof summary box verdict follows the engineer's decisions (WorkReport roofVerdict:
+FAIL left → มีรายการไม่ผ่าน, accepted → "ผ่าน (วิศวกรพิจารณายอมรับ n)", hidden not counted); result cells of hidden items print "-" (RoofReport hidden set, group rows "-"
+only when every failing member is hidden). Report stair sections without dimensions (stairSvg noDims; DXF / step 3 keep them). ACI note shortened to "(ตาม ACI 318-11)".

@@ -8,7 +8,20 @@ const COL = {
 const W = { "C-CONC": 1.4, "C-STIRRUP": 1.0, "C-BAR": 1.6, "C-BAR-EXTRA": 1.6, "C-DIM": 0.6, "C-TEXT": 0.6, "C-TITLE": 0.9, "C-ELEV": 0.6, "C-FRAME2": 0.6 };
 const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
-export function stairSvgString(model, { px = 190, mono = false } = {}) {
+// noDims (report figures, user 2026-12-22 "บันไดในรายการคำนวณไม่ต้องใส่ระยะ"): dimensions left out, box fitted to what is left
+function fitBox(items, pad = 0.08) {
+  let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity; const add = (x, y) => { a = Math.min(a, x); b = Math.min(b, y); c = Math.max(c, x); d = Math.max(d, y); };
+  for (const p of items) {
+    if (p.t === "line") { add(p.x1, p.y1); add(p.x2, p.y2); }
+    else if (p.t === "poly") p.pts.forEach((q) => add(q[0], q[1]));
+    else if (p.t === "circle" || p.t === "disk") { add(p.x - p.r, p.y - p.r); add(p.x + p.r, p.y + p.r); }
+    else if (p.t === "text") { const wd = String(p.s).length * p.h * 0.62, l = (p.ha ?? 0) === 0 ? 0 : p.ha === 1 ? wd / 2 : wd; add(p.x - l, p.y - p.h); add(p.x - l + wd, p.y + p.h * 1.2); }
+    else if (p.x != null) add(p.x, p.y);
+  }
+  return [a - pad, b - pad, c + pad, d + pad];
+}
+export function stairSvgString(model0, { px = 190, mono = false, noDims = false } = {}) {
+  const model = noDims ? (() => { const items = model0.items.filter((q) => q.t !== "dim" && q.layer !== "C-DIM"); return { ...model0, items, box: fitBox(items) }; })() : model0;
   const [x0, y0, x1, y1] = model.box, k = px, X = (x) => ((x - x0) * k).toFixed(2), Y = (y) => ((y1 - y) * k).toFixed(2);
   const col = (l) => (mono ? "#111" : COL[l] ?? "#111"), sw = (l, bar) => (bar ? Math.max(1.3, bar * k * 0.9) : W[l] ?? 0.8);
   const out = [];

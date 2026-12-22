@@ -116,13 +116,16 @@ function Bending({ x, f }) {
   return <RoofSheet f={f} id={`R-${x.part ? `P${x.part + 1}-` : ""}${x.key ?? x.id ?? x.label}`} title={`การตรวจสอบ ${x.label ?? ""}${x.tag ? ` ${x.tag}` : ""}`} x={x} secText={secText(x)} />;
 }
 
-export function RoofReport({ roof, project , bare = false, nb = null, mark = () => true }) {
+export function RoofReport({ roof, project , bare = false, nb = null, mark = () => true, verdict = null, hidden = null }) {
   const sk = useSkeleton(), { g, fr, dz } = runRoof(roof, sk);
   if (!sk) return bare ? <div data-report-loading="1" /> : <div className="report" data-report-loading="1" />;
   if (!dz) return bare ? null : <div className="report">ข้อมูลไม่ถูกต้อง</div>;
   const d = roof.design, row = (k) => dz.rows.find((x) => x.key === k), pu = row("purlin"), ra = row("rafter");
   // result words per member group (project.report.marks, user 2026-11-16: e.g. no ผ่าน/ไม่ผ่าน for the wall plates) — values unchanged
-  const res = (label, ok) => (mark("หลังคา", label) ? (ok ? "ผ่าน" : "ไม่ผ่าน") : "-");
+  // failing items the engineer set to "not stated in the summary" (hidden) print "-" in the result cells (user 2026-12-22: permit books)
+  const hid = (label, tag) => !!hidden?.size && (tag != null ? hidden.has(`${label} ${tag}`) || hidden.has(label) : [...hidden].some((h) => h === label || h.startsWith(`${label} `)));
+  const res = (label, ok, tag) => (!mark("หลังคา", label) ? "-" : ok ? "ผ่าน" : hid(label, tag) && (tag != null || !failLeft(label)) ? "-" : "ไม่ผ่าน");
+  const failLeft = (label) => dz.rows.filter((r) => r.label === label).some((r) => r.members.some((m) => m.r && !m.r.ok && !hidden.has(m.tag ? `${label} ${m.tag}` : label)));
   const roofing = ROOFINGS[d.roofing];
   // inside the whole-project book: one chapter (nb), sections nb.1, nb.2 … on from its first page
   const Wrap = bare ? ({ children }) => <>{children}</> : ({ children }) => <div className="report">{children}</div>;
@@ -132,7 +135,7 @@ export function RoofReport({ roof, project , bare = false, nb = null, mark = () 
           ["วัสดุมุง", `${roofing[0]} (${roofing[1]} กก./ม.²)`],
           dz.trussRoof ? ["แป / ระบบโครงหลังคา", `${pu.r.section.name} / โครงถัก ${dz.trussRoof.trusses.length} ตัว (${dz.trussRoof.types.length} แบบ)`] : ["แป / จันทัน", `${pu.r.section.name} / ${ra?.r.section.name ?? "-"}`],
           ["น้ำหนักโครงเหล็กรวม", `${fmt(dz.weight, 0)} กก. (${fmt(dz.weight / g.roofArea, 2)} กก./ม.²)`],
-          ["ผลการตรวจสอบรวม", dz.ok ? "ผ่านทุกข้อ" : "มีรายการไม่ผ่าน", dz.ok],
+          verdict ? ["ผลการตรวจสอบรวม", verdict.fail ? "มีรายการไม่ผ่าน" : verdict.acc ? `ผ่าน (วิศวกรพิจารณายอมรับ ${verdict.acc} รายการ)` : "ผ่านทุกข้อ", !verdict.fail] : ["ผลการตรวจสอบรวม", dz.ok ? "ผ่านทุกข้อ" : "มีรายการไม่ผ่าน", dz.ok],
         ];
   const sn = (i) => (nb ? `${nb}.${i}` : i);
   return (
@@ -220,7 +223,7 @@ export function RoofReport({ roof, project , bare = false, nb = null, mark = () 
                     <tr key={m.id} className="border-b border-gray-100">
                       <td className="py-0.5 pr-2">{m.label}</td><td className="pr-2 tabular-nums">{fmt(m.span, 2)}</td><td className="pr-2">{calcText(m)}</td><td className="pr-2">{secText(m)}</td>
                       <td className="pr-2 tabular-nums">{fmt(m.r.Mx, 1)}</td><td className="pr-2 tabular-nums">{fmt(m.stress * 100, 0)}%</td>
-                      <td className="pr-2 tabular-nums">{fmt(m.defl * 100, 0)}%</td><td>{res(x.label, m.r.ok)}</td>
+                      <td className="pr-2 tabular-nums">{fmt(m.defl * 100, 0)}%</td><td>{res(x.label, m.r.ok, m.tag)}</td>
                     </tr>))}</tbody>
                 </table>
               )}
@@ -244,7 +247,7 @@ export function RoofReport({ roof, project , bare = false, nb = null, mark = () 
                     <td className="py-0.5 pr-2 font-semibold" style={{ color: m.color }}>{m.tag}{m.typeName ? ` (${m.typeName})` : ""}</td><td className="pr-2">{m.inner ? "ช่วงใน (รับดั้ง)" : m.label.replace("อะเส ", "")}</td>
                     <td className="pr-2 tabular-nums">{fmt(m.span, 2)}</td><td className="pr-2">{secText(m)}</td>
                     <td className="pr-2 tabular-nums">{m.r.truss ? "—" : m.r.cont ? `+${fmt(m.r.Mpos, 0)} / −${fmt(m.r.Mneg, 0)}` : fmt(m.r.Mx, 1)}</td><td className="pr-2 tabular-nums">{m.r.truss ? `อัตราส่วนสูงสุด ${fmt(m.r.truss.util, 2)} (ตารางโครงถัก)` : `${fmt(m.r.fb, 0)} / ${fmt(m.r.Fb, 0)}`}</td>
-                    <td className="pr-2 tabular-nums">{fmt(m.r.d, 2)} / {fmt(m.r.dAllow, 2)}</td><td>{res("อะเส", m.r.ok)}</td>
+                    <td className="pr-2 tabular-nums">{fmt(m.r.d, 2)} / {fmt(m.r.dAllow, 2)}</td><td>{res("อะเส", m.r.ok, m.tag)}</td>
                   </tr>))}</tbody>
               </table>
               {plates.some((m) => m.truss) && <TrussSection plates={plates.filter((m) => m.truss)} res={res} />}
