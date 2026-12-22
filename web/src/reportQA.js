@@ -23,12 +23,15 @@ export function validateInput(frame, roof) {
   if (m.fy && ![2400, 3000, 4000, 5000].includes(+m.fy)) W("วัสดุ", `fy = ${m.fy} กก./ซม.² — ปกติ 2,400 (SR24) / 3,000 (SD30) / 4,000 (SD40)`);
   const qa = frame?.soil?.qa;
   if (qa != null && !(qa >= 2000 && qa <= 60000)) E("ดิน", `qa = ${qa} กก./ม.² — ปกติ 3,000–30,000${qa > 0 && qa < 100 ? " (กรอกเป็นตัน/ม.² หรือไม่? ต้องเป็น กก./ม.²)" : ""}`);
-  for (const [k, v] of Object.entries(frame?.pileLoads ?? {})) if (!(v >= 3000 && v <= 200000)) E("เสาเข็ม", `น้ำหนักปลอดภัย ${k} = ${v} กก. — ${v < 300 ? "กรอกเป็นตันหรือไม่? ต้องเป็น กก." : "ผิดปกติ"}`);
+  for (const [k, v] of Object.entries(frame?.pileLoads ?? {})) if (!(v >= 3000 && v <= 1000000)) E("เสาเข็ม", `น้ำหนักปลอดภัย ${k} = ${v} กก. — ${v < 300 ? "กรอกเป็นตันหรือไม่? ต้องเป็น กก." : "ผิดปกติ"}`);
   // minimum live loads (กฎกระทรวงกำหนดการออกแบบโครงสร้างอาคาร … พ.ศ. 2566 ข้อ 11, as found 2026-12-16 — UNVERIFIED against the gazette text):
   // ที่พักอาศัย 200 · หลังคาคอนกรีต / กันสาด 100 (old ฉบับที่ 6 value, kept as the floor of the top level) · หลังคา 50
   const LAW_HOME = 200, LAW_RC_ROOF = 100, LAW_ROOF = 50, nF = (frame?.floors ?? []).length;
+  // the roof level = the highest floor that has a slab (a floor of wall plates / columns only above it does not count)
+  const hasSlab = (f) => Object.values(f.panels ?? {}).some((p) => !p.open && (p.t ?? f.t ?? 0) > 0);
+  const topK = (frame?.floors ?? []).reduce((m, f, k) => (hasSlab(f) ? k : m), nF - 1);
   (frame?.floors ?? []).forEach((f, k) => {
-    const at = f.name ?? `ชั้น ${k + 1}`, top = k === nF - 1, need = top ? LAW_RC_ROOF : LAW_HOME, what = top ? "หลังคาคอนกรีต / ดาดฟ้า" : "ที่พักอาศัย";
+    const at = f.name ?? `ชั้น ${k + 1}`, top = k >= topK, need = top ? LAW_RC_ROOF : LAW_HOME, what = top ? "หลังคาคอนกรีต / ดาดฟ้า" : "ที่พักอาศัย";
     const lawW = (where, v) => W(at, `${where}น้ำหนักจร ${v} กก./ม.² ต่ำกว่าขั้นต่ำ ${need} (${what} ตามกฎกระทรวง พ.ศ. 2566 ข้อ 11) — ตรวจการใช้งานอีกครั้ง`);
     if (f.t > 0 && f.slabKind !== "GS" && f.live >= 10 && f.live < need) lawW("", f.live);
     for (const [key, p] of Object.entries(f.panels ?? {})) if (!p.open && p.kind !== "GS" && (p.t ?? f.t) > 0 && p.live >= 10 && p.live < need) lawW(`แผ่นพื้น ${key}: `, p.live);

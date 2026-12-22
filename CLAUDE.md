@@ -1224,3 +1224,5 @@ does not fit only switches the support check to h − Δ (engine span ok never u
 (ReportKit CheckSheet shows "ใช้ h − Δ", not counted); the verdict = the real checks incl. "หัวเสาผ่านทั้งความลึกเต็ม และ h − Δ".
 EDGE RULE NARROWED (2026-12-22, user "ทำไมหลังนี้ไม่ผ่าน เเต่ก่อนผ่าน": 1×S-22 0.50 cap → edge 14 cm failed the new rule): r.edgeOk only for 2-pile caps along the
 length (the dimension capExact lets the engineer shorten below the sheet rule); 1-pile caps and widths keep the sheet sizing as before.
+INPUT CHECK FIXES (2026-12-22, user screenshot of ตรวจก่อนพิมพ์): reportQA validateInput — pile safe loads up to 1,000 t are normal (Ø1.00 230 t was "ผิดปกติ");
+the live-load minimum 100 (หลังคาคอนกรีต) applies to the highest floor that HAS a slab (a wall-plate / columns-only level above no longer makes the RC roof "ที่พักอาศัย 200").
