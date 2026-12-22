@@ -650,7 +650,9 @@ export function designRoof(g, fr, roof, d) {
     const ln = lines[k], tro = trussOpt(ln.id, ln.L, false);
     if (!tro || !pushTruss("plate", ln.id, `อะเสช่วงใน ${ln.tag}`, [...ln.a, g.H], [...ln.b, g.H], ln.L, 0, loads, tro))
       addMember("plate", "plate", "plate", ln.id, `อะเสช่วงใน ${ln.tag}`, [...ln.a, g.H], [...ln.b, g.H], ln.L,
-        (section, count) => pointBeam({ ...base, section, selfW: section.w * count, loads, L: ln.L, count }));
+        (section, count) => { // the frozen sheet checks L/360; the engineer's limit (d.plateDefl, as the wall plates) applies here too (2026-12-22)
+          const r = pointBeam({ ...base, section, selfW: section.w * count, loads, L: ln.L, count }), dAllow = (ln.L * 100) / limP;
+          return { ...r, dAllow, ok: r.fb <= r.Fb && r.d <= dAllow }; });
     if (!tro && (d.plateKind ?? "c") === "auto" && d.memberTruss?.[ln.id] !== false && !members[members.length - 1].r.ok) {
       const cm = members.pop();
       if (!pushTruss("plate", ln.id, `อะเสช่วงใน ${ln.tag}`, [...ln.a, g.H], [...ln.b, g.H], ln.L, 0, loads, { ...(d.truss ?? {}) })) members.push(cm);

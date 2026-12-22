@@ -1233,3 +1233,5 @@ ONE-PILE BASKET MIN STEEL (2026-12-22, user's ปาริชาติ drawing F
 the sheet minimum 0.002·B·t (gross-section shrinkage ratio, ACI 318-11 7.12.2.1 → 10.5.4, may be split between faces) counts top + bottom layers
 when the minimum governs (r.AsProvLBoth / AsOkLSheet kept); steel needed for bending stays the bottom layer. Check sheet row says "บน + ล่าง ตะกร้อคว่ำ".
 Roof posts: own weight goes into the load each post hands down (no loose post weight → "no column").
+Interior plates (2026-12-22): designOne applies the engineer's plate deflection limit (d.plateDefl L/240) like the wall plates (the frozen pointBeam
+checks L/360 only). Report stair table: 2R + T outside 0.60–0.65 is a recommendation note, not "ไม่ผ่าน" (law checks: riser / tread / width / opening).
