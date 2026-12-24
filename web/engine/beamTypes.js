@@ -56,9 +56,13 @@ export function designBH(sps, b, h, bar, mat, g, start = null) {
     if (!fitsLayers(t, mat, g)) {
       // steel first (user 2026-12-17): a bar left alone in an upper layer (e.g. 3 through + 1 extra in b 0.20) — one more extra bar of
       // the same size on that face makes it a pair (steel only grows) before giving up on this section
-      const fix = g.mode === "steel" ? [[1, 0], [0, 1], [1, 1]].find(([a, c]) => fitsLayers({ ...t, topX: bars(xT + a, bar), botX: bars(xB + c, bar) }, mat, g)) : null;
+      // [extra top, extra bottom, through top, through bottom]: one more extra bar, or — when the THROUGH bars themselves leave one bar
+      // alone (3 through in b 0.20 with 2 per layer, e.g. after a torsion step) — one more through bar (2 + 2) (user 2026-12-24: a porch
+      // beam went 20×50 → 20×60 although 20×50 with RB9 @0.10 passes; more steel before a deeper section)
+      const FIX = [[1, 0, 0, 0], [0, 1, 0, 0], [1, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1], [0, 0, 1, 1], [1, 0, 0, 1], [0, 1, 1, 0]];
+      const fix = g.mode === "steel" ? FIX.find(([a, c, d, e]) => fitsLayers({ ...t, top: bars(nT + d, bar), bot: bars(nB + e, bar), topX: bars(xT + a, bar), botX: bars(xB + c, bar) }, mat, g)) : null;
       if (!fix) return null;
-      xT += fix[0]; xB += fix[1]; Object.assign(t, { topX: bars(xT, bar), botX: bars(xB, bar) });
+      xT += fix[0]; xB += fix[1]; nT += fix[2]; nB += fix[3]; Object.assign(t, { top: bars(nT, bar), bot: bars(nB, bar), topX: bars(xT, bar), botX: bars(xB, bar) });
       if (nB + xB > (g.maxBot ?? 99) || nT + xT > (g.maxBot ?? 99)) return null;
     }
     const cs = sps.map((sp) => checkEnv(t, robustSpan(sp), mat));
@@ -393,7 +397,10 @@ function capTypes(f, pr, k, g) {
     let cl = pr.beamTypes.map((t, i) => ({ id: String(i), t, sps: sps.filter((sp) => sp.typeIdx === i) }));
     const L = (c) => c.sps.reduce((s, x) => s + x.len, 0), memo = new Map();
     while (cl.length > K) {
-      cl.sort((a, b) => beamCost(a.t, g) - beamCost(b.t, g));
+      // steel first (user 2026-12-24 "ทำไมไม่เสริมเหล็กปลอกก่อน ทำไมไปเพิ่มความลึก"): neighbours by section then cost, and a merge that
+      // keeps every span on its section (same b × h, more steel) always goes before one that moves spans to a deeper section
+      const steel = g.mode === "steel", area = (t) => Math.round(t.b * t.h * 1e4);
+      cl.sort((a, b) => (steel ? area(a.t) - area(b.t) : 0) || beamCost(a.t, g) - beamCost(b.t, g));
       let bestM = null;
       for (let j = 0; j + 1 < cl.length; j++) {
         const A = cl[j], B = cl[j + 1], key = A.id + "+" + B.id;
@@ -403,7 +410,9 @@ function capTypes(f, pr, k, g) {
           const up = (xs) => stirrupGrow(xs, big, f.mat, gM) ?? gM.bars.map((bar) => designBH(xs, big.b, big.h, bar, f.mat, gM, big) ?? designBH(xs, big.b, big.h, bar, f.mat, gM)).filter(Boolean).sort((a, b) => beamCost(a, gM) - beamCost(b, gM))[0];
           const dd = (xs) => { const a = designGroup(xs, f.mat, gM)?.t, u = up(xs); return a && u ? (beamCost(a, gM) <= beamCost(u, gM) ? a : u) : a ?? u; };
           const d0 = dd(all) ?? (can.length < all.length && can.length ? dd(can) : null), d = d0 ? { t: d0 } : null, t = d ? d.t : big;
-          memo.set(key, { t, inc: beamCost(t, g) * (L(A) + L(B)) - beamCost(A.t, g) * L(A) - beamCost(B.t, g) * L(B) + (d ? 0 : 1e9) }); }
+          // concrete added to spans moved to a bigger section (m³), weighted far above any steel / cost difference
+          const grow = steel ? 1e7 * [A, B].reduce((v, c) => v + Math.max(0, area(t) - area(c.t)) / 1e4 * L(c), 0) : 0;
+          memo.set(key, { t, inc: beamCost(t, g) * (L(A) + L(B)) - beamCost(A.t, g) * L(A) - beamCost(B.t, g) * L(B) + grow + (d ? 0 : 1e9) }); }
         const m = memo.get(key); if (!bestM || m.inc < bestM.inc) bestM = { ...m, j };
       }
       const A = cl[bestM.j], B = cl[bestM.j + 1];

@@ -1237,3 +1237,9 @@ Interior plates (2026-12-22): designOne applies the engineer's plate deflection 
 checks L/360 only). Report stair table: 2R + T outside 0.60–0.65 is a recommendation note, not "ไม่ผ่าน" (law checks: riser / tread / width / opening).
 STAIR OVERLAY CLICK (2026-12-24, user "คลิกพื้นใต้บันไดแล้วเด้งไปบันไดชั้น 2"): FloorBoard stairsAbove rect pointerEvents="stroke" — only the dashed outline / label
 jumps to the floor above; a click inside selects the slab / beams under the stair.
+STIRRUPS / STEEL BEFORE DEPTH (2026-12-24, user "ทำไมไม่เสริมเหล็กปลอกก่อน ทำไมไปเพิ่มความลึก" — Pichai porch beam 1.5 m with torsion 295 kg-m from a wall on its
+widening strip went 20×60 although 20×50 2-DB20 + 2-DB20 / 2-DB20, RB9 @0.10 passes): beamTypes designBH — when a torsion / support step left an odd count of
+THROUGH bars (3 DB20 in b 0.20, 2 per layer) the layer fix only tried extra bars → null → next depth; now it also tries +1 through bar (2 + 2). capTypes in steel mode:
+clusters ordered by section then cost, and a merge pays 1e7 per m³ of concrete added to spans moved to a bigger section → merges keep sections (more steel) first.
+Pichai k 10: both left porch beams (floor 2 + GB) 20×50, all 65 pass, beam concrete 17.99 → 17.66 m³. Yasothon regress identical, beamtypes-check ok, E2E 47/47.
+cli/verify20.mjs --project <file> checks a real project file.
