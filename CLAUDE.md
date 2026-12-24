@@ -1243,3 +1243,9 @@ THROUGH bars (3 DB20 in b 0.20, 2 per layer) the layer fix only tried extra bars
 clusters ordered by section then cost, and a merge pays 1e7 per m³ of concrete added to spans moved to a bigger section → merges keep sections (more steel) first.
 Pichai k 10: both left porch beams (floor 2 + GB) 20×50, all 65 pass, beam concrete 17.99 → 17.66 m³. Yasothon regress identical, beamtypes-check ok, E2E 47/47.
 cli/verify20.mjs --project <file> checks a real project file.
+FOOTING DETAIL IN THE USER'S STYLE (2026-12-24, their new_block.dxf "F1 / CROSS SECTION" 1:25): engine/footingDetail.js footingDetailModel redrawn — plan (halves + overall
+chains with centre lines, double-line tie, hooked bar ends as dots, pier cage; piles hidden only when > 1), mark bubble + CROSS SECTION, section (bars at real thickness = barOutline
+closed polylines, "+0.00 ม." / "ระดับดินเดิม", texts at the left), notes (pile size × pileL × count, Ptest per pile, cover | qa for spread). One-pile caps คว่ำ: pile 0.20 m into the cap (≤ t − 0.30),
+mat (เหล็กตะแกรง) on the pile head + basket (เหล็กตะกร้อ) over it; all others keep the mat at the cover (design d). "5+5 DB 12" = X + Y counts. Items carry `dl` = the user's layers (Layer1 / 2 / 3 / 7,
+สัญลักษณ์, TEXT; colour by layer; added to the file only when used). New Dxf entities: hatch (AR-SAND / EARTH patterns), leader (real LEADER, dim style LEADER25). svgBox = wider box for the web font.
+Combined footing: same layers, old layout. Plan sheet 1:100 unchanged. Drawing only. footingdxf-check updated.

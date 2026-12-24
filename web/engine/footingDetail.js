@@ -1,13 +1,6 @@
-// Footing type detail (user 2026-11-24, their sheet EN-11…13 "แบบขยายฐานราก" in new_block.dxf as the model, 1:25): PLAN on top
-// (outline, bottom mat both ways drawn as bars, perimeter tie, pier with its bars, piles dashed, chains pier offsets / overall,
-// cover, section cut ก–ก) and SECTION ก–ก under it (footing, pier, column broken above the ground, lean concrete + compacted sand
-// layers hatched, ground line, bottom mat: X bars with 90° hooks up + Y bars as dots, perimeter tie near the top, pier bars / dowels
-// down to the mat with a foot bent outwards, ties in the pier + 2 sets in the footing, piles with a break, dims t / Df / cover /
-// layers / foot length, ▼ levels, leaders with the bar texts). Improvements over the sample (allowed by the user): the mat is drawn
-// as bars in plan (the sample showed only hook ends as dots), section cut marks, level marks, pile data, every bar text from the
-// design. Bar positions follow engine/footing.js: "long" bars run along X (spaced across By, bottom layer, d = t − c − db/2),
-// "short" bars along Y above them. Units METRES, plan centre at x = 0; output = primitives (same as engine/stairDetail.js) for the
-// SVG (src/stairSvg.js) and the DXF (src/beamDetailDxf.js emitModel). Drawing only — nothing here changes a check.
+// Footing details (plan + section, 1:25) as primitives for the SVG (src/stairSvg.js) and the DXF (src/beamDetailDxf.js emitModel). Units METRES, plan
+// centre at x = 0. Bar positions follow engine/footing.js: "long" bars run along X (spaced across By, bottom layer), "short" bars along Y above
+// them. Drawing only — nothing here changes a check.
 import { BARS } from "./tables.js";
 import { PILES } from "./footing.js";
 import { faceBars } from "./floor.js";
@@ -17,164 +10,166 @@ const BD = (bar, def = 0.012) => (BARS[bar]?.d ?? def * 100) / 100;
 const f2 = (v) => Number(v).toFixed(2);
 const barTxt = (b) => String(b ?? "").replace(/^(RB|DB)\s*/, "$1 ");
 
-// f = a footing result (res.footings[i]: r, inp, n, pile, kind), o = { mark, colName, lv (column level: Bx, By cm, n, mainBar, tieBar, s),
-//   cover (cm, default inp.cover), lean 0.05, sand 0.05, ring "RB 9", count (footings of this mark) }
+// Detail in the user's own drafting style (user 2026-12-24, their new_block.dxf "F1 / CROSS SECTION"): PLAN on top (outline, half / overall
+// chains with centre lines, perimeter tie as a double line, the hooked bar ends as dots round it, pier cage), mark bubble + "CROSS SECTION",
+// SECTION (bars drawn at their real thickness with rounded bends, sand / earth hatches, "+0.00 ม." / "ระดับดินเดิม", 45° leaders to the left)
+// and the pile / soil / cover notes under it. One-pile caps คว่ำ: the pile runs 0.20 m into the cap, the mat (เหล็กตะแกรง) sits on the pile head
+// and the basket (เหล็กตะกร้อ) covers it, as on that sheet; every other footing keeps its mat at the cover — where the design puts it.
+// Every item carries `dl` = the user's layer (Layer1 red, Layer2 yellow, Layer3 green, Layer7 grey, สัญลักษณ์, TEXT), colours by layer.
+const USER_LAYER = { "C-CONC": "Layer1", "C-STIRRUP": "Layer2", "C-BAR": "Layer3", "C-BAR-EXTRA": "Layer3", "C-DIM": "Layer1", "C-TEXT": "สัญลักษณ์", "C-TITLE": "สัญลักษณ์", "C-HATCH": "Layer7", "C-PILE": "Layer7", "C-TAG": "TEXT" };
+// bar outline of thickness d along a centre line with bends of radius r (closed polyline, bulges at the bends)
+export function barOutline(pts, d, r = 0) {
+  const n = pts.length, h = d / 2, L = [], R = [], rr = Math.max(r, h);
+  const u = (i) => { const a = pts[i], b = pts[i + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; };
+  const put = (p, v, b) => { L.push([p[0] - v[1] * h, p[1] + v[0] * h, b]); R.push([p[0] + v[1] * h, p[1] - v[0] * h, b]); };
+  put(pts[0], u(0), 0);
+  for (let i = 1; i < n - 1; i++) {
+    const a = u(i - 1), b = u(i), th = Math.atan2(a[0] * b[1] - a[1] * b[0], a[0] * b[0] + a[1] * b[1]), T = rr * Math.tan(Math.abs(th) / 2), p = pts[i];
+    if (Math.abs(th) < 1e-6) continue;
+    put([p[0] - a[0] * T, p[1] - a[1] * T], a, Math.tan(th / 4)); put([p[0] + b[0] * T, p[1] + b[1] * T], b, 0);
+  }
+  put(pts[n - 1], u(n - 2), 0);
+  // back along the right side: the bulge belongs to the segment that starts at the vertex → shifted by one and reversed in sign
+  const back = R.map((q, i) => [q[0], q[1], i ? -R[i - 1][2] : 0]).reverse();
+  return [...L, ...back].map(([x, y, b]) => [x, y, b || 0]);
+}
+const pileText = (inp, pile, n) => { const b = f2(pile.b), L = inp.pileL ? +Number(inp.pileL).toFixed(2) : null, bored = PILES[pile.name]?.bored;
+  return `${bored ? "เสาเข็มเจาะ" : "เสาเข็มตอก"}${/^I/.test(pile.name) ? "รูปตัว I " : ""}ขนาด ${bored || /^SO/.test(pile.name) ? `Ø ${b}` : `${b} x ${b}`}${L ? ` x ${L}` : ""} ม. จำนวน ${n} ต้น`; };
+
+// f = a footing result (res.footings[i]: r, inp, n, pile, kind), o = { mark, lv (column level: Bx, By cm, n, mainBar, tieBar, s),
+//   cover (cm, default inp.cover), lean 0.05, sand 0.05, ring "RB 9" }
 export function footingDetailModel(f, o = {}) {
   const r = f.r, inp = f.inp; if (!r || !inp) return null;
-  const P = [], TH = o.th ?? 0.05, DH = 0.05;
+  const P = [], TH = 0.0383, DH = 0.045;
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   const ext = (x, y) => { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); };
-  const line = (xa, ya, xb, yb, layer = "C-CONC", dash = false) => { P.push({ t: "line", x1: xa, y1: ya, x2: xb, y2: yb, layer, dash }); ext(xa, ya); ext(xb, yb); };
-  const poly = (pts, layer = "C-CONC", closed = false) => { P.push({ t: "poly", pts, layer, closed }); pts.forEach((p) => ext(p[0], p[1])); };
-  const rect = (xa, ya, xb, yb, layer = "C-CONC") => poly([[xa, ya], [xb, ya], [xb, yb], [xa, yb]], layer, true);
-  const bar = (pts, d, layer = "C-BAR") => { P.push({ t: "poly", pts, layer, closed: false, bar: d }); pts.forEach((p) => ext(p[0], p[1])); };
-  const circle = (x, y, rr, layer = "C-BAR") => { P.push({ t: "circle", x, y, r: rr, layer }); ext(x - rr, y - rr); ext(x + rr, y + rr); };
-  const disk = (x, y, rr, layer = "C-BAR") => { P.push({ t: "disk", x, y, r: Math.max(rr, 0.005), layer }); ext(x - rr, y - rr); ext(x + rr, y + rr); };
-  const tw = (s, h) => String(s).length * h * 0.52;
-  const text = (x, y, h, s, layer = "C-TEXT", ha = 0, va = 0, rot = 0) => {
-    P.push({ t: "text", x, y, h, s, layer, ha, va, rot });
-    const w = tw(s, h); if (rot) { ext(x - h, y - (ha === 1 ? w / 2 : ha === 2 ? w : 0)); ext(x + h, y + (ha === 1 ? w / 2 : ha === 0 ? w : 0)); }
-    else { const xa = ha === 1 ? x - w / 2 : ha === 2 ? x - w : x; ext(xa, y - h * 0.3); ext(xa + w, y + h * 1.2); }
-  };
-  const tick = (x, y) => line(x - 0.014, y - 0.014, x + 0.014, y + 0.014, "C-DIM");
-  // dimensions: extension lines from the object (gap g) to the dimension line, 45° ticks, text above / left of the line
-  // real dimensions (engine/dimParts.js → DIMENSION entities in the DXF), user 2026-11-24
-  const dimPush = (q) => { P.push(q); const [a, b, c2, e] = dimBox(q); ext(a, b); ext(c2, e); };
+  const add = (q, dl) => P.push({ ...q, dl: dl ?? USER_LAYER[q.layer] ?? q.layer });
+  const line = (xa, ya, xb, yb, layer = "C-CONC", dl) => { add({ t: "line", x1: xa, y1: ya, x2: xb, y2: yb, layer }, dl); ext(xa, ya); ext(xb, yb); };
+  const centre = (xa, ya, xb, yb) => { add({ t: "line", x1: xa, y1: ya, x2: xb, y2: yb, layer: "C-HATCH", dash: true, lt: "CENTER2", lts: 0.1 }); ext(xa, ya); ext(xb, yb); };
+  const poly = (pts, layer = "C-CONC", closed = false, dl, o2 = {}) => { add({ t: "poly", pts, layer, closed, ...o2 }, dl); pts.forEach((p) => ext(p[0], p[1])); };
+  const rect = (xa, ya, xb, yb, layer = "C-CONC", dl) => poly([[xa, ya], [xb, ya], [xb, yb], [xa, yb]], layer, true, dl);
+  const bar = (pts, d, layer = "C-BAR", rad = 0.016, dl, o2 = {}) => poly(barOutline(pts, d, rad), layer, true, dl, { solid: true, ...o2 });
+  const rrect = (hx, hy, rad, layer, dl) => { const k = Math.SQRT2 - 1; poly([[-hx + rad, -hy], [hx - rad, -hy, k], [hx, -hy + rad], [hx, hy - rad, k], [hx - rad, hy], [-hx + rad, hy, k], [-hx, hy - rad], [-hx, -hy + rad, k]], layer, true, dl); };
+  const dot = (x, y, rr, layer = "C-BAR", o2 = {}) => { add({ t: "disk", x, y, r: Math.max(rr, 0.0045), layer, ...o2 }, "Layer1"); ext(x - rr, y - rr); ext(x + rr, y + rr); };
+  const hatch = (xa, ya, xb, yb, pat) => add({ t: "hatch", pts: [[xa, ya], [xb, ya], [xb, yb], [xa, yb]], pat, layer: "C-HATCH" });
+  const tw = (s, h) => String(s).length * h * 0.46; let sx0 = Infinity, sx1 = -Infinity; // AngsanaUPC in the DXF; the web font is wider (svgBox)
+  const text = (x, y, h, s, layer = "C-TEXT", ha = 0, va = 0) => { add({ t: "text", x, y, h, s, layer, ha, va, rot: 0 }); const w = tw(s, h), xa = ha === 1 ? x - w / 2 : ha === 2 ? x - w : x; ext(xa, y - h * (va === 2 ? 0.8 : 0.3)); ext(xa + w, y + h * 1.2); const v = w * 0.36; sx0 = Math.min(sx0, xa - (ha === 0 ? 0 : v)); sx1 = Math.max(sx1, xa + w + (ha === 2 ? 0 : v)); };
+  const dimPush = (q0) => { const q = { ...q0, cd: 1, ce: 8, ct: 3 }; add(q); const [a, b, c2, e] = dimBox(q); ext(a, b); ext(c2, e); };
   const dimH = (xa, xb, yObj, y, label) => dimPush(dimItem(xa, yObj, xb, yObj, y - yObj, label, DH));
   const dimV = (ya, yb, xObj, x, label) => dimPush(dimItem(xObj, ya, xObj, yb, xObj - x, label, DH));
-  // chain of dimensions along x at y (pts sorted), labels = widths
   const chainH = (xs, yObj, y) => { for (let i = 1; i < xs.length; i++) if (xs[i] - xs[i - 1] > 1e-6) dimH(xs[i - 1], xs[i], yObj, y, f2(xs[i] - xs[i - 1])); };
   const chainV = (ys, xObj, x) => { for (let i = 1; i < ys.length; i++) if (ys[i] - ys[i - 1] > 1e-6) dimV(ys[i - 1], ys[i], xObj, x, f2(ys[i] - ys[i - 1])); };
-  // filled arrowhead with its tip at the object, pointing along (ux, uy)
-  const arrow = (x, y, ux, uy) => { const L = Math.hypot(ux, uy) || 1; P.push({ t: "arrow", x, y, dx: -ux / L, dy: -uy / L, L: 0.045, w: 0.016, layer: "C-TEXT" }); };
-  // leader: arrow at the object, line to the text row, underline the text sits on (ha 0 = text to the right)
-  const leader = (bx, by, tx, ty, s, ha = 0) => { const w = tw(s, TH) + 0.04, ex = ha === 0 ? tx + w : tx - w;
-    arrow(bx, by, bx - tx, by - ty); poly([[bx, by], [tx, ty], [ex, ty]], "C-TEXT"); text(ha === 0 ? tx + 0.02 : tx - 0.02, ty + 0.012, TH, s, "C-TEXT", ha, 1); };
-  // as on the user's sheet: straight UP from the object to the text row, the text on an underline starting at the leader
-  const upLeader = (bx, by, ty, s) => { const w = tw(s, TH) + 0.05; arrow(bx, by, 0, -1); poly([[bx, by], [bx, ty], [bx + w, ty]], "C-TEXT"); text(bx + 0.02, ty + 0.012, TH, s, "C-TEXT", 0, 1); };
-  const bubble = (x, y, s) => { circle(x, y, 0.075, "C-TAG"); text(x, y, 0.065, s, "C-TAG", 1, 2); };
+  // leader: arrow at the object → knee → level run to the text (one LEADER entity in the DXF)
+  const leader = (pts) => { add({ t: "leader", pts, layer: "C-DIM" }); pts.forEach((p) => ext(p[0], p[1])); };
 
   // ---- data
   const Bx = r.Bx, By = r.By, t = inp.t ?? 0.4, Df = Math.max(inp.Df ?? 1.2, t), c = (o.cover ?? inp.cover ?? 7.5) / 100;
   const lv = o.lv, bx = inp.bx ?? (lv ? lv.Bx / 100 : 0.2), by = inp.by ?? (lv ? lv.By / 100 : 0.2), round = inp.pier === "circle";
   const dL = BD(inp.longBar), dS = BD(inp.shortBar), nL = r.nLong ?? Math.max(2, Math.floor((By - 2 * c) / (inp.sLong || 0.15)) + 1), nS = r.nShort ?? Math.max(2, Math.floor((Bx - 2 * c) / (inp.sShort || 0.15)) + 1);
   const ccol = (o.coverCol ?? 3) / 100, tieBar = lv?.tieBar ?? "RB 6", dt = BD(tieBar, 0.006), sTie = lv?.s ?? 0.15;
-  const nDw = inp.dowelN ?? lv?.n ?? 4, dwBar = inp.dowelBar ?? lv?.mainBar ?? "DB 12", ddw = BD(dwBar), ring = o.ring ?? "RB 9", dr = BD(ring, 0.009);
-  const pile = f.kind !== "spread" && (f.n ?? 0) > 0 ? { name: f.pile, b: PILES[f.pile]?.b ?? 0.2, round: /^(SO|BP|D)/.test(f.pile ?? "") } : null;
-  const cTxt = String(+c.toFixed(3)), lean = o.lean ?? 0.05, sand = o.sand ?? 0.05;
-  const longT = `${nL}-${barTxt(inp.longBar)} มม. @ ${f2(inp.sLong ?? 0)} ม.`, shortT = `${nS}-${barTxt(inp.shortBar)} มม. @ ${f2(inp.sShort ?? 0)} ม.`;
-  const longText = r.longText ? `${barTxt(r.longText).replace(/@\s*([\d.]+)/, (_, v) => `@ ${f2(v)}`)} ม.` : longT, shortText = r.shortText ? `${barTxt(r.shortText).replace(/@\s*([\d.]+)/, (_, v) => `@ ${f2(v)}`)} ม.` : shortT;
-  const across = (a, b, n) => (n <= 1 ? [(a + b) / 2] : Array.from({ length: n }, (_, i) => a + ((b - a) * i) / (n - 1)));
+  const nDw = inp.dowelN ?? lv?.n ?? 4, ddw = BD(inp.dowelBar ?? lv?.mainBar ?? "DB 12"), ring = o.ring ?? "RB 9", dr = BD(ring, 0.009);
+  const n = f.kind !== "spread" ? f.n ?? 0 : 0, pile = n > 0 ? { name: f.pile, b: PILES[f.pile]?.b ?? 0.2, round: !!PILES[f.pile]?.bored || /^(SO|BP|D)/.test(f.pile ?? "") } : null;
+  const piles = pile ? r.piles ?? [[0, 0]] : [], lean = o.lean ?? 0.05, sand = o.sand ?? 0.05, cTxt = String(+c.toFixed(3));
+  const basket = !!inp.capTop, emb = basket ? Math.max(0.05, Math.min(0.2, +(t - 0.3).toFixed(3))) : 0.05; // pile length inside the cap
+  const at = (s, v) => (basket ? "" : ` @ ${f2(v ?? s)} ม.`), sL = inp.sLong ?? 0, sS = inp.sShort ?? 0;
+  // spacing as in the design text (r.longText "5-DB 12 @0.15")
+  const spc = (txt, v) => { const m = /@\s*([\d.]+)/.exec(txt ?? ""); return m ? +m[1] : v; };
+  const vL = spc(r.longText, sL), vS = spc(r.shortText, sS), same = inp.longBar === inp.shortBar && (basket || (f2(vL) === f2(vS)));
+  const both = `${nL}+${nS} ${barTxt(inp.longBar)} มม.${at(vL)}`, tX = `แนว X ${nL}-${barTxt(inp.longBar)} มม.${at(vL)}`, tY = `แนว Y ${nS}-${barTxt(inp.shortBar)} มม.${at(vS)}`;
+  const mix = same ? both : `${nL}-${barTxt(inp.longBar)} + ${nS}-${barTxt(inp.shortBar)} มม.`; // basket / mat of a one-pile cap in one line
+  const across = (a, b, k) => (k <= 1 ? [(a + b) / 2] : Array.from({ length: k }, (_, i) => a + ((b - a) * i) / (k - 1)));
+  const ringT = `1 ปลอก ${barTxt(ring)} มม. (รัดรอบ)`;
 
   // ================= PLAN (centre 0, 0)
   const X0 = -Bx / 2, X1 = Bx / 2, Y0 = -By / 2, Y1 = By / 2;
+  const dxC = [...new Set(piles.map((p) => +p[0].toFixed(3)))].sort((a, b) => a - b), dyC = [...new Set(piles.map((p) => +p[1].toFixed(3)))].sort((a, b) => a - b);
+  const mX = dxC.length > 1, mY = dyC.length > 1, sh = mY ? 0.16 : 0; // pile-spacing chains below / on the right
   rect(X0, Y0, X1, Y1);
-  // bottom mat: long bars along X (y positions), short bars along Y (x positions), ends at the cover
-  const yL = across(Y0 + c + dL / 2, Y1 - c - dL / 2, nL), xS = across(X0 + c + dS / 2, X1 - c - dS / 2, nS);
-  for (const y of yL) bar([[X0 + c, y], [X1 - c, y]], dL);
-  for (const x of xS) bar([[x, Y0 + c], [x, Y1 - c]], dS, "C-BAR-EXTRA");
-  // perimeter tie (standard detail, not counted in the design)
-  const ri = c * 0.6; rect(X0 + ri, Y0 + ri, X1 - ri, Y1 - ri, "C-STIRRUP");
-  // piles (dashed)
-  for (const [px, py] of r.piles ?? []) {
-    if (!pile) break;
-    // hidden outline = one entity with the HIDDEN2 line type (user 2026-11-24: one line, not dash pieces)
-    if (pile.round) { circle(px, py, pile.b / 2, "C-PILE"); Object.assign(P.at(-1), { lt: "HIDDEN2", lts: 0.4 }); }
-    else { const h = pile.b / 2; poly([[px - h, py - h], [px + h, py - h], [px + h, py + h], [px - h, py + h]], "C-PILE", true); Object.assign(P.at(-1), { lt: "HIDDEN2", lts: 0.4, dashed: true }); }
-    line(px - 0.04, py, px + 0.04, py, "C-PILE"); line(px, py - 0.04, px, py + 0.04, "C-PILE");
-  }
+  // centre lines carried out to the dimension chains
+  const yc = Y1 + 0.161, xc = X0 - 0.132; for (const x of [X0, 0, X1]) centre(x, x ? Y0 : Math.min(Y0, 0), x, yc); for (const y of [Y0, 0, Y1]) centre(xc, y, X1, y);
+  // tie round the bars + the hooked ends as dots outside it
+  const ox = Bx / 2 - c - dL, oy = By / 2 - c - dS; rrect(ox, oy, 0.0125, "C-STIRRUP"); rrect(ox - dr, oy - dr, 0.0085, "C-STIRRUP");
+  const xS = across(-(ox - 0.022), ox - 0.022, nS), yL = across(-(oy - 0.022), oy - 0.022, nL);
+  for (const x of xS) for (const s of [1, -1]) dot(x, s * (oy + dS / 2), dS / 2, "C-BAR-EXTRA", { at: "planY" });
+  for (const y of yL) for (const s of [1, -1]) dot(s * (ox + dL / 2), y, dL / 2, "C-BAR", { at: "planX" });
+  // piles (hidden) — one centred pile is not drawn, as on the sheet
+  if (n > 1) for (const [px, py] of piles) { const h = pile.b / 2, dashO = { lt: "HIDDEN2", lts: 0.4 };
+    if (pile.round) { add({ t: "circle", x: px, y: py, r: h, layer: "C-PILE", ...dashO }); ext(px - h, py - h); ext(px + h, py + h); } else poly([[px - h, py - h], [px + h, py - h], [px + h, py + h], [px - h, py + h]], "C-PILE", true, undefined, dashO); }
   // pier: outline, tie, bars (faceBars layout of the dowels)
-  if (round) { circle(0, 0, bx / 0.886 / 2, "C-CONC"); } else rect(-bx / 2, -by / 2, bx / 2, by / 2);
-  { const ix = bx / 2 - ccol - dt / 2, iy = by / 2 - ccol - dt / 2; rect(-ix, -iy, ix, iy, "C-STIRRUP");
-    const [fx, fy] = faceBars(nDw).map((v) => Math.max(2, v / 2)), ax = ix - dt / 2 - ddw / 2, ay = iy - dt / 2 - ddw / 2, pts = new Set();
+  if (round) add({ t: "circle", x: 0, y: 0, r: bx / 0.886 / 2, layer: "C-PILE" }); else rect(-bx / 2, -by / 2, bx / 2, by / 2, "C-PILE");
+  { const ix = bx / 2 - ccol, iy = by / 2 - ccol; rrect(ix, iy, 0.01, "C-STIRRUP", "Layer7"); rrect(ix - dt, iy - dt, 0.008, "C-STIRRUP", "Layer7");
+    const [fx, fy] = faceBars(nDw).map((v) => Math.max(2, v / 2)), ax = ix - dt - ddw / 2, ay = iy - dt - ddw / 2, pts = new Set();
     for (const x of across(-ax, ax, fx)) for (const y of [-ay, ay]) pts.add(`${x.toFixed(4)},${y.toFixed(4)}`);
     for (const y of across(-ay, ay, fy)) for (const x of [-ax, ax]) pts.add(`${x.toFixed(4)},${y.toFixed(4)}`);
-    for (const s of pts) { const [x, y] = s.split(",").map(Number); circle(x, y, ddw / 2, "C-BAR"); P.at(-1).c = 1; } }
-  // dimensions: chains (pier offsets) + overall on top and on the left; cover at the top right
-  chainH([X0, -bx / 2, bx / 2, X1], Y1, Y1 + 0.16); dimH(X0, X1, Y1, Y1 + 0.32, f2(Bx));
-  chainV([Y0, -by / 2, by / 2, Y1], X0, X0 - 0.16); dimV(Y0, Y1, X0, X0 - 0.32, f2(By));
-  dimH(X1 - c, X1, Y1 - c, Y1 + 0.06, cTxt);
-  // pile positions from the centre
-  if (pile && (r.piles?.length ?? 0) > 1) { const xs = [...new Set(r.piles.map((p) => +p[0].toFixed(3)))].sort((a, b) => a - b); if (xs.length > 1) chainH([X0, ...xs, X1], Y0, Y0 - 0.16); }
-  // section cut ก–ก along X through the centre
-  for (const [x, s] of [[X0 - 0.5, -1], [X1 + 0.08, 1]]) { line(x - s * 0.08, 0, x, 0, "C-TITLE"); line(x, 0, x, 0.06, "C-TITLE"); poly([[x, 0.11], [x - 0.02, 0.06], [x + 0.02, 0.06]], "C-TITLE", true); text(x - s * 0.01, -0.03, 0.065, "ก", "C-TITLE", 1, 3); }
-  // leaders (right side)
-  const LX = X1 + 0.3;
-  // text rows spread evenly down the right side; each leader runs level from its object (ring / Y bars cut at the row height, X bar
-  // nearest the row) to a knee just outside the footing, then along the text — no crossing leaders (user 2026-11-24)
-  const labels = [["X", `ล่างแนว X ${longText}`], ["R", `1-${barTxt(ring)} มม. รัดรอบ`], ...(pile ? [["P", `เข็ม ${pile.name} ${f.n} ต้น (เส้นประ)`]] : []), ["Y", `ล่างแนว Y ${shortText}`]];
-  const gapP = Math.max(0.14, (By - 0.1) / Math.max(1, labels.length - 1)), kx = X1 + 0.2, xYr = xS[xS.length - 1];
-  const pR = pile ? (r.piles ?? []).reduce((a_, q) => (q[0] > a_[0] ? q : a_), [-Infinity, 0]) : null;
-  labels.forEach(([k, s_], i) => {
-    const ry = Y1 - 0.05 - i * gapP, yIn = Math.min(Y1 - c, Math.max(Y0 + c, ry));
-    const [tx_, ty_] = k === "R" ? [X1 - ri, yIn] : k === "Y" ? [xYr, yIn] : k === "P" ? [pR[0] + pile.b / 2, pR[1]] : [X1 - c - 0.08, yL.reduce((a_, v) => (Math.abs(v - ry) < Math.abs(a_ - ry) ? v : a_), yL[0])];
-    const w = tw(s_, TH) + 0.04; arrow(tx_, ty_, tx_ - kx, ty_ - ry || 0); if (Math.abs(ty_ - ry) < 1e-9) P.at(-1).dx = 1, P.at(-1).dy = 0;
-    poly([[tx_, ty_], [kx, ry], [LX + w, ry]], "C-TEXT"); text(LX + 0.02, ry + 0.012, TH, s_, "C-TEXT", 0, 1);
-  });
-  const yTitle = Y0 - (pile && (r.piles?.length ?? 0) > 1 ? 0.42 : 0.24);
-  bubble(-0.32, yTitle - 0.08, o.mark ?? "F"); text(-0.2, yTitle - 0.08, 0.075, `แปลนฐานราก ${o.mark ?? ""}${o.count ? ` (${o.count} ฐาน)` : ""}`, "C-TITLE", 0, 2);
+    for (const s of pts) { const [x, y] = s.split(",").map(Number); add({ t: "circle", x, y, r: ddw / 2, layer: "C-BAR" }, "Layer2"); } }
+  // dimensions: halves from the column centre (circle mark at the centre) + overall, cover at the top left
+  chainH([X0, 0, X1], yc, yc); dimH(X0, X1, yc, yc + 0.135, f2(Bx)); chainV([Y0, 0, Y1], xc, xc); dimV(Y0, Y1, xc, xc - 0.143, f2(By));
+  for (const [x, y] of [[0, yc], [xc, 0]]) add({ t: "circle", x, y, r: 0.0125, layer: "C-DIM" });
+  dimH(X0, X0 + c, Y1 - c, Y1 + 0.044, cTxt);
+  if (mX) chainH([X0, ...dxC, X1], Y0, Y0 - 0.13); if (mY) chainV([Y0, ...dyC, Y1], X1, X1 + 0.13);
+  { // leaders to the right, rows from the top; objects taken in the same order → no crossing
+    const near = (v) => yL.reduce((a, y) => (Math.abs(y - v) < Math.abs(a - v) ? y : a), yL[0]), yTop = Y1 - 0.071, step = 0.112, rows = [];
+    const dy = 0.17, xR = ox + dL;
+    if (same || basket) rows.push([`${mix} (${basket ? "เหล็กตะกร้อ" : "เหล็กตะแกรง"})`, [xR, near(yTop - dy)]]);
+    else rows.push([tY, [xS.at(-1) + dS / 2, oy + dS / 2]], [tX, [xR, near(yTop - step - 0.1)]]);
+    rows.push([ringT, [ox, Math.max(-oy + 0.03, Math.min(rows.at(-1)[1][1] - 0.03, yTop - step * rows.length - dy) - (rows.at(-1)[1][1] - (yTop - step * rows.length - dy) > 0.02 ? 0 : 0.02))]]);
+    if (n > 1) { const p = piles.reduce((a, q) => (q[0] > a[0] + 1e-6 || (Math.abs(q[0] - a[0]) < 1e-6 && q[1] < a[1]) ? q : a)); rows.push([`เสาเข็ม ${pile.name} (เส้นประ)`, [p[0] + pile.b / 2, Math.min(p[1], rows.at(-1)[1][1] - 0.03)]]); }
+    rows.forEach(([s, q], i) => { const y = yTop - i * step, xk = X1 + 0.1 + sh; leader([q, [xk, y], [xk + 0.08, y]]); text(xk + 0.095, y, TH, s, "C-TEXT", 0, 2); });
+  }
 
-  // ================= SECTION ก–ก (along X), ground at yg
-  const gap = 0.75, yg = yTitle - 0.3 - gap - 0.45, yb = yg - Df, yt = yb + t, colTop = yg + 0.45;
-  // concrete: footing, pier + column broken above the ground
-  rect(X0, yb, X1, yt);
-  poly([[-bx / 2, yt], [-bx / 2, colTop]]); poly([[bx / 2, yt], [bx / 2, colTop]]);
-  poly([[-bx / 2 - 0.03, colTop], [-0.03, colTop], [0, colTop + 0.04], [0.02, colTop - 0.04], [0.05, colTop], [bx / 2 + 0.03, colTop]]);
-  // lean concrete + compacted sand under the footing (hatched), ground line with soil marks
-  const lx0 = X0 - 0.05, lx1 = X1 + 0.05, yl = yb - lean, ys = yl - sand;
-  rect(lx0, yl, lx1, yb, "C-HATCH"); P.at(-1).c = 1; rect(lx0, ys, lx1, yl, "C-HATCH"); P.at(-1).c = 1;
-  { let k = 0; for (let x = lx0 + 0.02; x < lx1 - 0.01; x += 0.045, k++) { const y = yl + 0.012 + ((k * 37) % 7) * 0.004; disk(x, y, 0.003, "C-HATCH"); if (k % 3 === 0) poly([[x + 0.012, yl + 0.03], [x + 0.022, yl + 0.012], [x + 0.002, yl + 0.012]], "C-HATCH", true); } }
-  for (let x = lx0 + 0.04; x < lx1 - 0.02; x += 0.08) { line(x, ys + 0.008, x - 0.03, ys + 0.04, "C-HATCH"); line(x + 0.025, ys + 0.008, x - 0.005, ys + 0.04, "C-HATCH"); }
-  for (const [xa, xb] of [[X0 - 0.45, -bx / 2], [bx / 2, X1 + 0.45]]) { line(xa, yg, xb, yg, "C-CONC"); for (let x = xa + 0.05; x < xb - 0.04; x += 0.1) line(x, yg, x - 0.05, yg - 0.05, "C-HATCH"); }
-  // piles under the footing (one per distinct x of the cut), top 5 cm into the footing, broken below
-  if (pile) { const xs = [...new Set((r.piles ?? []).map((p) => +p[0].toFixed(3)))]; const pb = pile.b, yp = ys - 0.55;
-    for (const px of xs) { line(px - pb / 2, yb + 0.05, px - pb / 2, yp); line(px + pb / 2, yb + 0.05, px + pb / 2, yp); line(px - pb / 2, yb + 0.05, px + pb / 2, yb + 0.05, "C-CONC", true); Object.assign(P.at(-1), { lt: "HIDDEN2", lts: 0.4 });
-      poly([[px - pb / 2 - 0.03, yp], [px - 0.02, yp], [px, yp + 0.035], [px + 0.02, yp - 0.035], [px + 0.04, yp], [px + pb / 2 + 0.03, yp]]); } }
-  // bottom mat: X bar with 90° hooks up (12db, inside the footing), Y bars as dots on top of it
-  const yBL = yb + c + dL / 2, hk = Math.min(Math.max(12 * dL, 0.15), t - c - 0.06), yBS = yb + c + dL + dS / 2;
-  bar([[X0 + c, yBL + hk], [X0 + c, yBL], [X1 - c, yBL], [X1 - c, yBL + hk]], dL);
-  for (const x of xS) disk(x, yBS, dS / 2, "C-BAR-EXTRA");
-  // one-pile cap คว่ำ (inp.capTop, user 2026-12-01): the basket's top layer = the bottom bars mirrored, hooks down; the ring sits under it
-  const capTop = !!inp.capTop, yTL = yt - c - dL / 2, yTS = yt - c - dL - dS / 2;
-  if (capTop) { bar([[X0 + c, yTL - hk], [X0 + c, yTL], [X1 - c, yTL], [X1 - c, yTL - hk]], dL); for (const x of xS) disk(x, yTS, dS / 2, "C-BAR-EXTRA"); }
-  // perimeter tie near the top (seen as a line, cut legs as dots)
-  const yR = capTop ? yTS - dS / 2 - dr / 2 - 0.005 : yt - 0.05; bar([[X0 + ri, yR], [X1 - ri, yR]], dr, "C-STIRRUP"); disk(X0 + ri, yR, dr / 2, "C-STIRRUP"); disk(X1 - ri, yR, dr / 2, "C-STIRRUP");
-  // pier bars / dowels down to the mat with the foot bent outwards; ties in the pier and 2 sets in the footing
-  const xb = bx / 2 - ccol - dt - ddw / 2, yFoot = yBS + dS / 2 + ddw / 2, foot = Math.max(0.05, Math.min(Math.max(12 * ddw, 0.25), Bx / 2 - c - 0.03 - xb));
-  for (const s of [-1, 1]) { bar([[s * (xb + foot), yFoot], [s * xb, yFoot], [s * xb, colTop - 0.02]], ddw); P.at(-1).c = 1; }
-  const tx = bx / 2 - ccol - dt / 2;
-  for (let y = yt + Math.min(0.05, sTie / 2); y < colTop - 0.03; y += sTie) line(-tx, y, tx, y, "C-STIRRUP");
-  const inF = [yt - 0.08, yFoot + 0.1].filter((y, i, a) => y > yFoot + 0.04 && y < yt - 0.03 && (i === 0 || Math.abs(y - a[0]) > 0.04));
-  for (const y of inF) line(-tx, y, tx, y, "C-STIRRUP");
-  // dims: bottom overall + pier chain; left t / Df − t / total; right cover / layers
-  chainH([X0, -bx / 2, bx / 2, X1], ys, ys - 0.14 - (pile ? 0.6 : 0)); dimH(X0, X1, ys, ys - 0.28 - (pile ? 0.6 : 0), f2(Bx));
-  chainV([yb, yt, yg], X0, X0 - 0.16); dimV(yb, yg, X0, X0 - 0.32, f2(Df));
-  dimV(yb, yb + c, X1, X1 + 0.16, cTxt);
-  // foot length of the pier bars (on the left foot)
-  dimH(-xb - foot, -xb, yFoot, yFoot + 0.09, f2(foot));
-  // levels
-  const lvl = (y, s) => { const w = tw(s, DH) + 0.08, x = X0 - 0.45 - w; P.push({ t: "tri", x: x + 0.04, y, s: 0.04, layer: "C-DIM" }); line(x, y, X0 - 0.4, y, "C-DIM"); text(x + 0.09, y + 0.012, DH, s, "C-DIM", 0, 1); };
-  lvl(yg, "±0.00 ระดับดิน"); lvl(yb, "VARY ท้องฐานราก");
-  // leaders (right)
-  // leaders straight up to rows above the footing (user 2026-11-24 "เยื้องขึ้นด้านบนเหมือนตัวอย่าง"): the top row has the leftmost leader,
-  // each lower row starts further right → no leader crosses a text
-  { const xa = Math.min(X1 - c - 0.06, bx / 2 + 0.07), xc = X1 - c - 0.035, xm = (xa + xc) / 2, near = (x) => xS.reduce((a, v) => (Math.abs(v - x) < Math.abs(a - x) ? v : a), xS[0]);
-    const xY = Math.min(xc - 0.01, Math.max(xa + 0.01, near(xm))), row = (i) => yt + 0.1 + i * 0.13;
-    if (capTop) upLeader(X0 + c + 0.03, yTL + dL / 2, row(3), `บน (ตะกร้อคว่ำ) เท่ากับล่างทั้งสองแนว`);
-    upLeader(xa, yR, row(2), `1-${barTxt(ring)} มม. รัดรอบ`); upLeader(xY, yBS + dS / 2, row(1), `ล่างแนว Y ${shortText}`); upLeader(xc, yBL + dL / 2, row(0), `ล่างแนว X ${longText}`); }
-  // lean concrete / sand named at the right of their layers (as on the sheet)
-  for (const [y, ty, s] of [[yb - lean / 2, yb - lean / 2 + 0.035, `คอนกรีตหยาบ หนา ${f2(lean)} ม.`], [yl - sand / 2, yl - sand / 2 - 0.045, `ทรายอัดแน่น หนา ${f2(sand)} ม.`]]) {
-    const w = tw(s, TH * 0.9) + 0.04; arrow(lx1, y, -1, 0); poly([[lx1, y], [X1 + 0.38, ty], [X1 + 0.42 + w, ty]], "C-TEXT"); text(X1 + 0.44, ty + 0.01, TH * 0.9, s, "C-TEXT", 0, 1); }
-  if (pile) { const px = (r.piles?.[0]?.[0] ?? 0) + pile.b / 2, y = ys - 0.3; leader(Math.max(...(r.piles ?? [[0]]).map((q) => q[0])) + pile.b / 2, y, X1 + 0.42, y, `เข็ม ${pile.name} ${f.n} ต้น ฝังในฐาน 0.05 ม.`); void px; }
-  const yST = ys - (pile ? 0.6 : 0) - 0.5;
-  bubble(-0.32, yST, o.mark ?? "F"); text(-0.2, yST, 0.075, "รูปตัด ก–ก", "C-TITLE", 0, 2);
-  text(-0.2, yST - 0.11, DH, `มาตราส่วน 1:25 · ระยะหุ้ม ${Math.round(c * 1000) / 10} ซม.${o.colName ? ` · เสา ${o.colName}` : ""}`, "C-DIM", 0, 2);
-
-  const COL = { "C-CONC": 2, "C-STIRRUP": 2, "C-BAR": 3, "C-BAR-EXTRA": 3, "C-DIM": 1, "C-TEXT": 2, "C-TITLE": 3, "C-HATCH": 8, "C-PILE": 2, "C-TAG": 5 };
-  for (const p of P) if (p.t === "dim") Object.assign(p, { cd: p.cd ?? 1, ce: p.ce ?? 8, ct: p.ct ?? 3 });
-  for (const p of P) if (p.c == null && p.t !== "dim") p.c = p.t === "text" ? (p.layer === "C-TAG" ? 4 : 3) : p.t === "disk" && p.layer !== "C-TEXT" ? 8 : p.ext ? 8 : p.t === "tri" ? 3 : COL[p.layer] ?? 7;
+  // ================= mark bubble + CROSS SECTION, then the section
+  const yB = Y0 - (mX ? 0.2 : 0), gh = pile ? 0.4 : Math.max(0.15, Df - t); // spread: true depth; pile caps: "Vary"
+  { const m = o.mark ?? "F", rb = Math.max(0.0735, m.length * 0.02 + 0.03); add({ t: "circle", x: 0, y: yB - 0.315, r: rb, layer: "C-TAG", c: 5 }, "0"); ext(rb, yB - 0.315 - rb); text(0, yB - 0.315, 0.045, m, "C-TAG", 1, 2); text(0, yB - 0.481, TH, "CROSS SECTION", "C-TEXT", 1, 0); }
+  const colTop = yB - 0.741, yg = colTop - 0.096, yt = yg - gh, yb = yt - t, yl = yb - lean, ys = yl - sand;
+  const zig = (w, y, layer, over = 0.025) => poly([[-w / 2 - over, y], [-0.025, y], [-0.012, y - 0.034], [0.013, y + 0.034], [0.025, y], [w / 2 + over, y]].map(([x, v]) => [x, v]), layer);
+  // concrete: footing (open where the piles enter), pier + column broken above the ground
+  const secX = pile ? dxC : [], pb = pile?.b ?? 0;
+  poly([[secX.length ? secX.at(-1) + pb / 2 : X0, yb], [X1, yb], [X1, yt], [X0, yt], [X0, yb], ...(secX.length ? [[secX[0] - pb / 2, yb]] : [])]);
+  for (let i = 1; i < secX.length; i++) line(secX[i - 1] + pb / 2, yb, secX[i] - pb / 2, yb);
+  line(-bx / 2, yt, -bx / 2, colTop); line(bx / 2, yt, bx / 2, colTop); zig(bx, colTop, "C-CONC");
+  // lean concrete (sand hatch) + compacted soil (earth hatch) beside the piles
+  { const cuts = [X0, ...secX.flatMap((x) => [x - pb / 2, x + pb / 2]), X1]; for (let i = 0; i < cuts.length; i += 2) { const a = cuts[i], b = cuts[i + 1]; if (b - a < 0.01) continue;
+    hatch(a, yl, b, yb, "AR-SAND"); hatch(a, ys, b, yl, "EARTH"); line(a, yl, b, yl, "C-STIRRUP"); } }
+  // piles, broken below; their main bars as lines
+  const yp = ys - 0.18; for (const px of secX) { const h = pb / 2; poly([[px - h, yp], [px - h, yb + emb], [px + h, yb + emb], [px + h, yp]], "C-PILE");
+    for (const s of [-1, 1]) line(px + s * (h - 0.015), yp, px + s * (h - 0.015), yb + emb, "C-PILE");
+    const z = [[-h - 0.035, 0], [-0.025, 0], [-0.012, -0.034], [0.013, 0.034], [0.025, 0], [h + 0.035, 0]].map(([x, y]) => [px + x, yp + y]); poly(z, "C-PILE"); }
+  // reinforcement
+  const xo = Bx / 2 - c, xi = xo - dL, dots = (y, d, k) => { for (const x of xS) dot(x, y, d / 2, "C-BAR-EXTRA", { at: k }); };
+  let yMat, yRing, yTopBar = null;
+  if (basket) { // mat on the pile head inside the basket; basket = inverted U down to the cover with the feet turned in; tie round its legs
+    yMat = yb + Math.max(emb, c) + dL / 2; const m = xi - 0.007; bar([[-m, yMat + 0.027], [-m, yMat], [m, yMat], [m, yMat + 0.027]], dL); dots(yMat + dL / 2 + dS / 2, dS, "mat");
+    yTopBar = yt - c - dL / 2; const x = xo - dL / 2, yf = yb + c + dL / 2; bar([[-x + 0.05, yf], [-x, yf], [-x, yTopBar], [x, yTopBar], [x, yf], [x - 0.05, yf]], dL); dots(yTopBar - dL / 2 - dS / 2, dS, "top");
+    yRing = yb + Math.max(c + dL + 0.02 + dr / 2, Math.min(0.12, emb - 0.03));
+  } else { // mat at the cover with hooks up; tie round the hooks near the top
+    yMat = yb + c + dL / 2; const x = xo - dL / 2, hk = Math.max(0.05, Math.min(Math.max(12 * dL, 0.15), t - c - 0.06)); bar([[-x, yMat + hk], [-x, yMat], [x, yMat], [x, yMat + hk]], dL); dots(yMat + dL / 2 + dS / 2, dS, "mat");
+    yRing = yMat + hk - 0.02;
+  }
+  { const e = xi - dr / 2, seg = basket && secX.length ? [[-e, secX[0] - pb / 2], [secX.at(-1) + pb / 2, e]] : [[-e, e]]; const inPile = basket && yRing < yb + emb; // hidden behind the pile
+    for (const [a, b] of inPile ? seg : [[-e, e]]) for (const s of [-1, 1]) line(a, yRing + (s * dr) / 2, b, yRing + (s * dr) / 2, "C-STIRRUP"); for (const s of [-1, 1]) dot(s * e, yRing, dr / 2, "C-STIRRUP"); }
+  // pier bars down to the mat, foot bent out with a short return; ties at their spacing
+  const xb = bx / 2 - ccol - dt - ddw / 2, yF = yMat + dL / 2 + dS + ddw / 2, foot = Math.max(0.05, Math.min(Math.max(12 * ddw, 0.25), xi - 0.02 - xb));
+  for (const s of [-1, 1]) bar([[s * (xb + foot), yF + 0.026], [s * (xb + foot), yF], [s * xb, yF], [s * xb, colTop]], ddw, "C-BAR", 0.016, "Layer2");
+  const txx = bx / 2 - ccol; for (let y = yF + 0.045; y < colTop - 0.05; y += sTie) if (!basket || Math.abs(y - yTopBar) > 0.012) bar([[-txx, y], [txx, y]], dt, "C-STIRRUP", 0.016, "Layer1");
+  // ground line, levels
+  const xD1 = X1 + 0.126, xD2 = X1 + 0.292, xD3 = X1 + 0.389;
+  line(X0 - 0.33, yg, -bx / 2, yg, "C-STIRRUP"); line(bx / 2, yg, xD2 + 0.03, yg, "C-STIRRUP"); text(X0 - 0.19, yg + 0.012, TH, "ระดับดินเดิม", "C-TEXT", 1, 0); text(X1 + 0.05, yg + 0.012, TH, "+0.00 ม.", "C-TEXT", 0, 0);
+  centre(bx / 2, yt, xD2, yt); centre(X1, yb, xD3, yb);
+  // dimensions on the right: pile inside the cap / rest, thickness, lean concrete, depth to the ground, cover
+  if (pile) { if (emb < 0.1) dimV(yb, yb + emb, X1, xD1, f2(emb)); else chainV([yb, yb + emb, yt], X1, xD1); } dimV(yb, yt, xD2, xD2, f2(t)); dimV(yt, yg, xD2, xD2, pile ? "Vary" : f2(Df - t)); dimV(yl, yb, X1, xD3, f2(lean)); dimH(X1 - c, X1, yt - c, yt + 0.101, cTxt);
+  // leaders to the left, texts right-aligned beside the footing
+  { const kx = X0 - 0.09, ex = X0 - 0.2, L = (q, y, s) => { leader([q, [kx, y], [ex, y]]); text(ex - 0.015, y, TH, s, "C-TEXT", 2, 2); };
+    if (basket) { const a = -xo + 0.07; L([a, yTopBar + dL / 2], yt + 0.13, `${mix} (เหล็กตะกร้อ)`); L([a, yMat + dL / 2], yMat + 0.275, `${mix} (เหล็กตะแกรง)`); L([-xo + 0.05, yRing + dr / 2], yMat + 0.145, ringT); }
+    else { L([-xi, yRing], yt + 0.07, ringT); if (same) L([-xo, yMat + 0.03], Math.min(yt - 0.05, yMat + 0.11), `${both} (เหล็กตะแกรง)`);
+      else { L([-xo, yMat + 0.05], yt - 0.04, tX); L([xS[0] - dS / 2, yMat + dL / 2 + dS / 2], Math.min(yt - 0.13, yMat + 0.02), tY); } }
+    text(X0 - 0.03, yb - lean / 2 - 0.008, TH, "คอนกรีตหยาบ", "C-TEXT", 2, 2); text(X0 - 0.03, yl - sand / 2 - 0.022, TH, "ดินอัดแน่น", "C-TEXT", 2, 2); }
+  // notes under the section
+  { const cov = `(ระยะหุ้มคอนกรีต ไม่น้อยกว่า ${+(c * 100).toFixed(1)} ซม.)`, ton = (v) => +(v / 1000).toFixed(2);
+    if (pile) { const x = secX[0] - pb / 2 - 0.17, y = yp - 0.17, safe = inp.Ptest > 0 ? inp.Ptest : r.Pallow; leader([[secX[0] - 0.039, yp + 0.057], [x, yp + 0.057], [x, y]]);
+      [pileText(inp, pile, n), `รับน้ำหนักบรรทุกปลอดภัยได้ไม่น้อยกว่า ${ton(safe)} ตัน/ต้น`, cov].forEach((s, i) => text(x - 0.33 + (i === 2 ? 0.17 : 0), y - 0.072 - i * 0.112, TH, s)); }
+    else [`ฐานแผ่ ขนาด ${f2(Bx)} x ${f2(By)} x ${f2(t)} ม.`, `ดินรับน้ำหนักบรรทุกปลอดภัยได้ไม่น้อยกว่า ${ton(inp.qa ?? 0)} ตัน/ตร.ม.`, cov].forEach((s, i) => text(0, ys - 0.13 - i * 0.112, TH, s, "C-TEXT", 1, 0)); }
   const pad = 0.05;
-  return { items: P, box: [x0 - pad, y0 - pad, x1 + pad, y1 + pad] };
+  return { items: P, box: [x0 - pad, y0 - pad, x1 + pad, y1 + pad], svgBox: [Math.min(x0, sx0) - pad, y0 - pad, Math.max(x1, sx1) + pad, y1 + pad] };
 }
 
 // one line per mark for the schedule (plan sheet / UI)
@@ -282,5 +277,7 @@ export function combinedDetailModel(f, o = {}) {
   const COL = { "C-CONC": 2, "C-STIRRUP": 2, "C-BAR": 3, "C-BAR-EXTRA": 3, "C-DIM": 1, "C-TEXT": 2, "C-TITLE": 3, "C-HATCH": 8, "C-PILE": 2, "C-TAG": 5 };
   for (const p of P) if (p.t === "dim") Object.assign(p, { cd: p.cd ?? 1, ce: p.ce ?? 8, ct: p.ct ?? 3 });
   for (const p of P) if (p.c == null && p.t !== "dim") p.c = p.t === "text" ? (p.layer === "C-TAG" ? 4 : 3) : p.t === "disk" && p.layer !== "C-TEXT" ? 8 : p.t === "tri" ? 3 : COL[p.layer] ?? 7;
+  // the same layers as the single footings (the bubble keeps the title layer)
+  for (const p of P) { p.dl = USER_LAYER[p.layer] ?? p.layer; if (p.layer === "C-TAG" && p.t === "circle") p.dl = "0"; else delete p.c; }
   return { items: P, box: [x0 - 0.05, y0 - 0.05, x1 + 0.05, y1 + 0.05] };
 }

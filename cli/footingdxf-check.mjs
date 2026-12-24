@@ -26,18 +26,20 @@ for (const file of [...files, "weak-soil"]) {
       ok(`${tag} ${g.mark}: combined — overall dims L / B`, items.some((p) => p.t === "dim" && dimText(p) === C.L.toFixed(2)) && items.some((p) => p.t === "dim" && dimText(p) === C.B.toFixed(2)));
       continue;
     }
-    // plan bars: polylines of 2 points on C-BAR (along X) / C-BAR-EXTRA (along Y)
-    const xb = items.filter((p) => p.t === "poly" && p.layer === "C-BAR" && p.pts.length === 2 && Math.abs(p.pts[0][1] - p.pts[1][1]) < 1e-9).length;
-    const yb = items.filter((p) => p.t === "poly" && p.layer === "C-BAR-EXTRA" && p.pts.length === 2).length;
-    ok(`${tag} ${g.mark}: plan bars = nLong ${f.r.nLong} / nShort ${f.r.nShort}`, xb === f.r.nLong && yb === f.r.nShort, `${xb} / ${yb}`);
-    const dots = items.filter((p) => p.t === "disk" && p.layer === "C-BAR-EXTRA").length;
-    ok(`${tag} ${g.mark}: section shows every Y bar as a dot`, dots === f.r.nShort * (f.inp?.capTop ? 2 : 1), `${dots}`); // คว่ำ (1-pile basket): the top layer shows them again
-    const txt = items.filter((p) => p.t === "text").map((p) => p.s).join(" | "), num = (s) => (/^(\d+)-/.exec(s ?? "") ?? [])[1];
-    ok(`${tag} ${g.mark}: bar texts from the design`, txt.includes(`${num(f.r.longText)}-${f.inp.longBar}`) && txt.includes(`${num(f.r.shortText)}-${f.inp.shortBar}`));
+    // plan (user's style 2026-12-24): every bar shows its two hooked ends as dots round the tie; section: every Y bar as a dot per layer
+    const nAt = (k) => items.filter((p) => p.t === "disk" && p.at === k).length, top = f.inp?.capTop ? 1 : 0;
+    ok(`${tag} ${g.mark}: plan dots = 2 × nLong ${f.r.nLong} / 2 × nShort ${f.r.nShort}`, nAt("planX") === 2 * f.r.nLong && nAt("planY") === 2 * f.r.nShort, `${nAt("planX")} / ${nAt("planY")}`);
+    ok(`${tag} ${g.mark}: section shows every Y bar as a dot`, nAt("mat") === f.r.nShort && nAt("top") === top * f.r.nShort, `${nAt("mat")} / ${nAt("top")}`); // คว่ำ (1-pile basket): the top layer shows them again
+    const txt = items.filter((p) => p.t === "text").map((p) => p.s).join(" | "), num = (s) => (/^(\d+)-/.exec(s ?? "") ?? [])[1], nx = num(f.r.longText), ny = num(f.r.shortText);
+    ok(`${tag} ${g.mark}: bar texts from the design`, txt.includes(`${nx}+${ny} ${f.inp.longBar}`) && f.inp.longBar === f.inp.shortBar || (txt.includes(`${nx}-${f.inp.longBar}`) && txt.includes(`${ny}-${f.inp.shortBar}`)), txt);
+    ok(`${tag} ${g.mark}: basket named only when there is one`, txt.includes("ตะกร้อ") === !!top);
+    ok(`${tag} ${g.mark}: on the user's layers`, items.every((p) => ["0", "Layer1", "Layer2", "Layer3", "Layer7", "TEXT", "สัญลักษณ์"].includes(p.dl)));
+    // no bar outside the concrete cover (section): every mat / basket outline keeps ≥ cover from the footing sides
+    { const lim = f.r.Bx / 2 - (f.inp.cover ?? 7.5) / 100 + 1e-6; ok(`${tag} ${g.mark}: bars inside the cover`, items.filter((p) => p.solid).every((p) => p.pts.every((q) => Math.abs(q[0]) <= lim))); }
     const wTxt = items.filter((p) => p.t === "dim").map((p) => dimText(p));
     ok(`${tag} ${g.mark}: overall dims ${f.r.Bx.toFixed(2)} × ${f.r.By.toFixed(2)}`, wTxt.includes(f.r.Bx.toFixed(2)) && wTxt.includes(f.r.By.toFixed(2)));
-    if (f.kind !== "spread" && f.n > 0) ok(`${tag} ${g.mark}: piles drawn (${f.n})`, items.filter((p) => p.layer === "C-PILE").length >= f.n);
-    ok(`${tag} ${g.mark}: no pier bar callout (user 2026-11-24)`, !/ตอม่อ|เดือย|ปลอก RB/.test(txt));
+    if (f.kind !== "spread" && f.n > 0) ok(`${tag} ${g.mark}: piles drawn (${f.n})`, items.filter((p) => p.layer === "C-PILE").length >= f.n && txt.includes(`จำนวน ${f.n} ต้น`));
+    ok(`${tag} ${g.mark}: no pier bar callout (user 2026-11-24)`, !/ตอม่อ|เดือย|ปลอก (?!RB 9 มม\. \(รัดรอบ\))/.test(txt));
   }
   const o = footingSheetsDxf(fr, res, { name: "test" });
   ok(`${tag}: DXF with plan + detail sheets (${o.sheets}, 1:${o.scale})`, o.dxf.startsWith("  0\nSECTION") || o.dxf.includes("ENTITIES") && o.sheets >= 2);

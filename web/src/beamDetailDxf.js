@@ -23,6 +23,15 @@ const f = (v) => (Math.abs(v) < 1e-9 ? 0 : v).toFixed(4);
 // modelspace owner, appended to the ezdxf-made skeleton (src/dxfTemplate2010.js); text in UTF-8 as is
 const OWNER = "17";
 const EXTRA_LAYERS = [["C-HATCH", 8], ["C-PILE", 4], ["C-GRID", 1], ["C-COL", 7]];
+// layers of the user's own drawings (footing details, user 2026-12-24) — added only when a file uses them
+const USER_LAYERS = [["Layer1", 1], ["Layer2", 2], ["Layer3", 3], ["Layer7", 8], ["TEXT", 3], ["สัญลักษณ์", 3]];
+// AutoCAD hatch patterns at the user's scales (AR-SAND 0.005, EARTH 0.1): [angle, base x, y, offset x, y, dashes…]
+const HATCHES = {
+  "AR-SAND": { scale: 0.005, lines: [[37.5, 0, 0, -0.000314966790548, 0.0096341188450658, 0, -0.0076, 0, -0.0085, 0, -0.008125], [7.5, 0, 0, 0.0088488835263386, 0.0141107303261487, 0, -0.0041, 0, -0.00685, 0, -0.002625],
+    [327.5, -0.00615, 0, 0.0155707093087575, 0.0000282952676848, 0, -0.0025, 0, -0.009, 0, -0.01175], [317.5, -0.00615, 0, 0.0150306330228615, 0.0043883778246712, 0, -0.00125, 0, -0.0059, 0, -0.00675]] },
+  EARTH: { scale: 0.1, lines: [[0, 0, 0, 0.025, 0.025, 0.025, -0.025], [0, 0, 0.009375, 0.025, 0.025, 0.025, -0.025], [0, 0, 0.01875, 0.025, 0.025, 0.025, -0.025],
+    [90, 0.003125, 0.021875, -0.025, 0.025, 0.025, -0.025], [90, 0.0125, 0.021875, -0.025, 0.025, 0.025, -0.025], [90, 0.021875, 0.021875, -0.025, 0.025, 0.025, -0.025]] },
+};
 // line types appended to the LTYPE table (AutoCAD acad.lin patterns, drawing units): one dashed entity instead of dash pieces
 const EXTRA_LTYPES = [["CENTER2", "Center (.5x) ____ _ ____ _ ____", [0.75, -0.125, 0.125, -0.125]], ["HIDDEN2", "Hidden (.5x) _ _ _ _ _ _ _ _ _", [0.125, -0.0625]]];
 export class Dxf {
@@ -40,6 +49,16 @@ export class Dxf {
   // filled arrowhead: a 2-vertex LWPOLYLINE whose width tapers from w at the tail to 0 at the tip (x, y); (dx, dy) = unit tip → tail
   arrow(x, y, dx, dy, L, w, l, color = 0) {
     this.e.push(`${this.head("LWPOLYLINE", l, color)}\n100\nAcDbPolyline\n90\n2\n70\n0\n10\n${f(x + dx * L)}\n20\n${f(y + dy * L)}\n40\n${f(w)}\n41\n0\n10\n${f(x)}\n20\n${f(y)}`);
+  }
+  // pattern hatch (AR-SAND / EARTH) of a polygon, no boundary drawn
+  hatch(pts, pat, l, color = 0) {
+    const H = HATCHES[pat], g = (v) => +v.toFixed(12);
+    this.e.push(`${this.head("HATCH", l, color)}\n100\nAcDbHatch\n10\n0\n20\n0\n30\n0\n210\n0\n220\n0\n230\n1\n2\n${pat}\n70\n0\n71\n0\n91\n1\n92\n2\n72\n0\n73\n1\n93\n${pts.length}${pts.map(([x, y]) => `\n10\n${f(x)}\n20\n${f(y)}`).join("")}\n97\n0\n75\n0\n76\n1\n52\n0\n41\n${H.scale}\n77\n0\n78\n${H.lines.length}${H.lines.map(([a, bx, by, ox, oy, ...ds]) => `\n53\n${a}\n43\n${g(bx)}\n44\n${g(by)}\n45\n${g(ox)}\n46\n${g(oy)}\n79\n${ds.length}${ds.map((v) => `\n49\n${g(v)}`).join("")}`).join("")}\n47\n0.001\n98\n0`);
+  }
+  // real LEADER entity (arrow at the first point), own dim style with a closed filled arrow
+  leader(pts, l, color = 0) {
+    this.dstyles.set("LEADER25", { th: 0.045, cd: 256, ce: 256, ct: 256, asz: 0.03 });
+    this.e.push(`${this.head("LEADER", l, color)}\n100\nAcDbLeader\n3\nLEADER25\n71\n1\n72\n0\n73\n3\n74\n1\n75\n0\n40\n0.045\n41\n0\n76\n${pts.length}${pts.map(([x, y]) => `\n10\n${f(x)}\n20\n${f(y)}\n30\n0`).join("")}\n77\n256\n210\n0\n220\n0\n230\n1\n211\n1\n221\n0\n231\n0\n212\n0\n222\n0\n232\n0\n213\n0\n223\n0\n233\n0`);
   }
   // h = text height (m); ha 0 left / 1 centre / 2 right, va 0 baseline / 1 bottom / 2 middle / 3 top
   text(x, y, h, s, l = "C-TEXT", ha = 0, va = 0, rot = 0, color = 0, at = null, wf = 1) {
@@ -75,9 +94,10 @@ export class Dxf {
   toString() {
     const ents = this.e.join("\n");
     // layers the skeleton does not have (footing sheets 2026-11-24): records appended to the LAYER table with fresh handles
-    const lay = EXTRA_LAYERS.map(([n, col]) => `  0\nLAYER\n  5\n${(this.h++).toString(16).toUpperCase()}\n330\n1\n100\nAcDbSymbolTableRecord\n100\nAcDbLayerTableRecord\n  2\n${n}\n 70\n0\n 62\n${col}\n  6\nContinuous\n370\n-3\n390\n13\n347\n21\n`).join("");
-    const dsts = [...this.dstyles].map(([n, o]) => { const z = { tsz: 0.28 * o.th, exo: 0.3 * o.th, exe: 0.6 * o.th, dle: 0.6 * o.th, gap: 0.28 * o.th };
-      return `  0\nDIMSTYLE\n105\n${(this.h++).toString(16).toUpperCase()}\n330\n4\n100\nAcDbSymbolTableRecord\n100\nAcDbDimStyleTableRecord\n  2\n${n}\n 70\n0\n 40\n1.0\n 41\n${f(z.tsz)}\n 42\n${f(z.exo)}\n 44\n${f(z.exe)}\n 46\n${f(z.dle)}\n140\n${f(o.th)}\n142\n${f(z.tsz)}\n147\n${f(z.gap)}\n 73\n0\n 74\n0\n 77\n1\n 78\n0\n176\n${o.cd}\n177\n${o.ce}\n178\n${o.ct}\n271\n2\n277\n2\n278\n46\n279\n2\n340\n3A\n`; }).join("");
+    const used = USER_LAYERS.filter(([n]) => ents.includes(`\n8\n${n}\n`) || this.blocks.some((b) => b.includes(`\n8\n${n}\n`))), LAYERS = [...EXTRA_LAYERS, ...used];
+    const lay = LAYERS.map(([n, col]) => `  0\nLAYER\n  5\n${(this.h++).toString(16).toUpperCase()}\n330\n1\n100\nAcDbSymbolTableRecord\n100\nAcDbLayerTableRecord\n  2\n${n}\n 70\n0\n 62\n${col}\n  6\nContinuous\n370\n-3\n390\n13\n347\n21\n`).join("");
+    const dsts = [...this.dstyles].map(([n, o]) => { const z = { tsz: o.asz ? 0 : 0.28 * o.th, exo: 0.3 * o.th, exe: 0.6 * o.th, dle: 0.6 * o.th, gap: 0.28 * o.th };
+      return `  0\nDIMSTYLE\n105\n${(this.h++).toString(16).toUpperCase()}\n330\n4\n100\nAcDbSymbolTableRecord\n100\nAcDbDimStyleTableRecord\n  2\n${n}\n 70\n0\n 40\n1.0\n 41\n${f(o.asz ?? z.tsz)}\n 42\n${f(z.exo)}\n 44\n${f(z.exe)}\n 46\n${f(z.dle)}\n140\n${f(o.th)}\n142\n${f(z.tsz)}\n147\n${f(z.gap)}\n 73\n0\n 74\n0\n 77\n1\n 78\n0\n176\n${o.cd}\n177\n${o.ce}\n178\n${o.ct}\n271\n2\n277\n2\n278\n46\n279\n2\n340\n3A\n`; }).join("");
     const lts = EXTRA_LTYPES.map(([n, desc, pat]) => `  0\nLTYPE\n  5\n${(this.h++).toString(16).toUpperCase()}\n330\n2\n100\nAcDbSymbolTableRecord\n100\nAcDbLinetypeTableRecord\n  2\n${n}\n 70\n0\n  3\n${desc}\n 72\n65\n 73\n${pat.length}\n 40\n${f(pat.reduce((a, v) => a + Math.abs(v), 0))}${pat.map((v) => `\n 49\n${f(v)}\n 74\n0`).join("")}\n`).join("");
     return DXF2010.replace(/(\n  2\nLTYPE\n  5\n2\n330\n0\n100\nAcDbSymbolTable\n 70\n)(\d+)/, (_, a, n) => `${a}${+n + EXTRA_LTYPES.length}`)
       .replace(/(  0\nENDTAB\n  0\nTABLE\n  2\nLAYER)/, `${lts}$1`)
@@ -85,7 +105,7 @@ export class Dxf {
       .replace("  0\nENDTAB\n  0\nENDSEC\n  0\nSECTION\n  2\nBLOCKS", `${this.brec.join("")}  0\nENDTAB\n  0\nENDSEC\n  0\nSECTION\n  2\nBLOCKS`)
       .replace("  0\nENDSEC\n  0\nSECTION\n  2\nENTITIES", `${this.blocks.join("")}  0\nENDSEC\n  0\nSECTION\n  2\nENTITIES`)
       .replace(/(\n  2\nDIMSTYLE\n  5\n4\n330\n0\n100\nAcDbSymbolTable\n 70\n)(\d+)([\s\S]*?)(  0\nENDTAB)/, (_, a, n, mid, end) => `${a}${+n + this.dstyles.size}${mid}${dsts}${end}`)
-      .replace("  0\nENDTAB\n  0\nTABLE\n  2\nSTYLE", `${lay}  0\nENDTAB\n  0\nTABLE\n  2\nSTYLE`).replace(/(\n  2\nLAYER\n  5\n1\n330\n0\n100\nAcDbSymbolTable\n 70\n)(\d+)/, (_, a, n) => `${a}${+n + EXTRA_LAYERS.length}`).replace("\n  0\nSECTION\n  2\nENTITIES\n  0\nENDSEC\n", `\n  0\nSECTION\n  2\nENTITIES\n${ents}\n  0\nENDSEC\n`)
+      .replace("  0\nENDTAB\n  0\nTABLE\n  2\nSTYLE", `${lay}  0\nENDTAB\n  0\nTABLE\n  2\nSTYLE`).replace(/(\n  2\nLAYER\n  5\n1\n330\n0\n100\nAcDbSymbolTable\n 70\n)(\d+)/, (_, a, n) => `${a}${+n + LAYERS.length}`).replace("\n  0\nSECTION\n  2\nENTITIES\n  0\nENDSEC\n", `\n  0\nSECTION\n  2\nENTITIES\n${ents}\n  0\nENDSEC\n`)
       .replace(/(\$HANDSEED\n\s*5\n)[0-9A-F]+/, `$1${this.h.toString(16).toUpperCase()}`);
   }
 }
@@ -337,7 +357,8 @@ export function modelSheets(d, secs, project, title, X0 = 0, first = 1, total = 
 }
 export function emitModel(d, m, ox, oy) {
   const P = (p) => [ox + p[0], oy + p[1], p[2] ?? 0];
-  for (const p of m.items) {
+  for (const q of m.items) {
+    const p = q.dl ? { ...q, layer: q.dl } : q; // dl = the layer name in the file (footing details use the user's own layers)
     const c = p.c ?? 0; // colour per entity (footing sheets, as on the user's drawing); 0 = by layer
     if (p.t === "line") {
       // dashed = ONE line with a line type (dash-dot CENTER2 ≈ 0.2 m pattern at 1:25, or the item's own lt / lts)
@@ -348,6 +369,8 @@ export function emitModel(d, m, ox, oy) {
     else if (p.t === "disk") { const r = p.r / 2; d.poly([[ox + p.x - r, oy + p.y, 1], [ox + p.x + r, oy + p.y, 1]], p.layer, true, p.r, c); }
     else if (p.t === "solid") { const w = p.y1 - p.y0, ym = (p.y0 + p.y1) / 2; d.poly([[ox + p.x0, oy + ym], [ox + p.x1, oy + ym]], p.layer, false, w, c); }
     else if (p.t === "dim") d.dimension(p, ox, oy);
+    else if (p.t === "hatch") d.hatch(p.pts.map(P), p.pat, p.layer, c);
+    else if (p.t === "leader") d.leader(p.pts.map(P), p.layer, c);
     else if (p.t === "arrow") d.arrow(ox + p.x, oy + p.y, p.dx, p.dy, p.L, p.w, p.layer, c);
     else if (p.t === "tri") d.poly([[ox + p.x, oy + p.y], [ox + p.x - p.s * 0.6, oy + p.y + p.s], [ox + p.x + p.s * 0.6, oy + p.y + p.s]], p.layer, true, 0, c);
     else if (p.t === "text") d.text(ox + p.x, oy + p.y, p.h, p.s, p.layer, p.ha ?? 0, p.va ?? 0, p.rot ?? 0, c);

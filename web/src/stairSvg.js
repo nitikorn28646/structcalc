@@ -21,8 +21,8 @@ function fitBox(items, pad = 0.08) {
   return [a - pad, b - pad, c + pad, d + pad];
 }
 export function stairSvgString(model0, { px = 190, mono = false, noDims = false } = {}) {
-  const model = noDims ? (() => { const items = model0.items.filter((q) => q.t !== "dim" && q.layer !== "C-DIM"); return { ...model0, items, box: fitBox(items) }; })() : model0;
-  const [x0, y0, x1, y1] = model.box, k = px, X = (x) => ((x - x0) * k).toFixed(2), Y = (y) => ((y1 - y) * k).toFixed(2);
+  const model = noDims ? (() => { const items = model0.items.filter((q) => q.t !== "dim" && q.layer !== "C-DIM"); return { ...model0, items, box: fitBox(items), svgBox: null }; })() : model0;
+  const [x0, y0, x1, y1] = model.svgBox ?? model.box, k = px, X = (x) => ((x - x0) * k).toFixed(2), Y = (y) => ((y1 - y) * k).toFixed(2);
   const col = (l) => (mono ? "#111" : COL[l] ?? "#111"), sw = (l, bar) => (bar ? Math.max(1.3, bar * k * 0.9) : W[l] ?? 0.8);
   const out = [];
   const path = (pts, closed) => {
@@ -37,15 +37,18 @@ export function stairSvgString(model0, { px = 190, mono = false, noDims = false 
     return d + (closed ? " Z" : "");
   };
   const hatchId = "sh" + Math.random().toString(36).slice(2, 7);
-  out.push(`<defs><pattern id="${hatchId}" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="7" stroke="#9ca3af" stroke-width="0.6"/></pattern></defs>`);
+  out.push(`<defs><pattern id="${hatchId}" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="7" stroke="#9ca3af" stroke-width="0.6"/></pattern><pattern id="${hatchId}s" width="6" height="6" patternUnits="userSpaceOnUse"><circle cx="1.2" cy="1.4" r="0.5" fill="#6b7280"/><circle cx="4.1" cy="2.6" r="0.4" fill="#6b7280"/><circle cx="2.4" cy="4.8" r="0.5" fill="#6b7280"/></pattern><pattern id="${hatchId}e" width="10" height="10" patternUnits="userSpaceOnUse"><path d="M0 1.2H5M0 3H5M0 4.8H5M6.2 5V10M8 5V10M9.6 5V10" stroke="#6b7280" stroke-width="0.6"/></pattern></defs>`);
   for (const p of model.items.flatMap((q) => (q.t === "dim" ? dimParts(q) : [q]))) { // dimensions drawn from their parts (engine/dimParts.js)
     const c = col(p.layer);
     if (p.t === "line") out.push(`<line x1="${X(p.x1)}" y1="${Y(p.y1)}" x2="${X(p.x2)}" y2="${Y(p.y2)}" stroke="${c}" stroke-width="${sw(p.layer)}"${p.dash ? ' stroke-dasharray="6 3 1.5 3"' : ""}/>`);
     else if (p.t === "poly") {
-      const fill = p.fill ? `url(#${hatchId})` : "none";
-      out.push(`<path d="${path(p.pts, p.closed)}" fill="${fill}" stroke="${c}" stroke-width="${sw(p.layer, p.bar)}" stroke-linejoin="round" stroke-linecap="round"${p.lt ? ' stroke-dasharray="4 2.5"' : ""}/>`);
+      const fill = p.solid ? c : p.fill ? `url(#${hatchId})` : "none";
+      out.push(`<path d="${path(p.pts, p.closed)}" fill="${fill}" stroke="${c}" stroke-width="${p.solid ? 0.5 : sw(p.layer, p.bar)}" stroke-linejoin="round" stroke-linecap="round"${p.lt ? ' stroke-dasharray="4 2.5"' : ""}/>`);
     } else if (p.t === "circle") out.push(`<circle cx="${X(p.x)}" cy="${Y(p.y)}" r="${Math.max(1.6, p.r * k).toFixed(2)}" fill="none" stroke="${c}" stroke-width="1"${p.lt ? ' stroke-dasharray="4 2.5"' : ""}/>`);
     else if (p.t === "disk") out.push(`<circle cx="${X(p.x)}" cy="${Y(p.y)}" r="${Math.max(1.5, p.r * k).toFixed(2)}" fill="${c}"/>`);
+    else if (p.t === "hatch") out.push(`<path d="${path(p.pts, true)}" fill="url(#${hatchId}${p.pat === "EARTH" ? "e" : "s"})" stroke="none"/>`);
+    else if (p.t === "leader") { const [a, b] = p.pts, L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, ux = (b[0] - a[0]) / L, uy = (b[1] - a[1]) / L, q = [a[0] + ux * 0.03, a[1] + uy * 0.03];
+      out.push(`<path d="${path(p.pts, false)}" fill="none" stroke="${c}" stroke-width="0.6"/><path d="M${X(a[0])} ${Y(a[1])} L${X(q[0] - uy * 0.005)} ${Y(q[1] + ux * 0.005)} L${X(q[0] + uy * 0.005)} ${Y(q[1] - ux * 0.005)} Z" fill="${c}"/>`); }
     else if (p.t === "arrow") { const nx = -p.dy, ny = p.dx, bx = p.x + p.dx * p.L, by = p.y + p.dy * p.L, h = p.w / 2;
       out.push(`<path d="M${X(p.x)} ${Y(p.y)} L${X(bx + nx * h)} ${Y(by + ny * h)} L${X(bx - nx * h)} ${Y(by - ny * h)} Z" fill="${c}"/>`); }
     else if (p.t === "tri") out.push(`<path d="M${X(p.x)} ${Y(p.y)} l${(-p.s * k * 0.6).toFixed(2)} ${(-p.s * k).toFixed(2)} h${(p.s * k * 1.2).toFixed(2)} Z" fill="${c}"/>`);
