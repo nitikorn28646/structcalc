@@ -55,10 +55,11 @@ function house(n) {
 }
 const scanNaN = (o, path = "", out = [], d = 0) => { if (d > 6 || out.length > 3) return out; if (typeof o === "number") { if (!Number.isFinite(o) && !/util|sMax|Infinity/i.test(path)) out.push(path); return out; }
   if (o && typeof o === "object") for (const [k, v] of Object.entries(o)) { if (typeof v === "function" || ["input", "beamIn", "res", "env", "Vx", "curve"].includes(k)) continue; scanNaN(v, `${path}.${k}`, out, d + 1); } return out; };
-const N = Number(process.argv[2] && !process.argv[2].startsWith('-') ? process.argv[2] : 20), ONLY = process.argv[3] && !process.argv[3].startsWith('-') ? Number(process.argv[3]) : 0; let fails = 0, nWallSlab = 0, nCant = 0;
+const PJ = process.argv.indexOf("--project"), PFILE = PJ > 0 ? process.argv[PJ + 1] : null; // check a real project file (2026-12-24)
+const N = PFILE ? 1 : Number(process.argv[2] && !process.argv[2].startsWith('-') ? process.argv[2] : 20), ONLY = process.argv[3] && !process.argv[3].startsWith('-') ? Number(process.argv[3]) : 0; let fails = 0, nWallSlab = 0, nCant = 0;
 for (let n = 1; n <= N; n++) {
   if (ONLY && n !== ONLY) continue;
-  const { fr, desc } = house(n), r = analyzeFrame(fr), issues = [];
+  const { fr, desc } = PFILE ? { fr: JSON.parse((await import("fs")).readFileSync(PFILE, "utf8")).frame, desc: PFILE } : house(n), r = analyzeFrame(fr), issues = [];
   if (process.argv.includes("--write")) (await import("fs")).writeFileSync(`web/public/projects/_v${n}.json`, JSON.stringify({ app: "StructCalc", version: 1, project: { name: `ทดสอบ ${n}`, owner: "-", engineer: "-" }, frame: fr }));
   // (1) applied loads vs 3D base reactions
   let applied = 0;
@@ -72,6 +73,8 @@ for (let n = 1; n <= N; n++) {
     applied += an.spans.reduce((s, sp) => s + CONC * sp.type.b * sp.type.h * sp.len, 0);
   });
   applied += r.columns.reduce((s, c) => s + c.W, 0);
+  applied += (fr.roofPoints ?? []).reduce((s, p) => s + (p.P ?? 0), 0); // roof loads handed to the structure
+  r.floors.forEach((an) => (an.widen ?? []).flat(2).filter(Boolean).forEach((w) => { applied += (w.qw ?? 0) * (w.len ?? 0); })); // widening strips
   const base = r.frame3d?.base?.reduce((s, b) => s + b.R[2], 0) ?? NaN, colBase = r.columns.filter((c) => c.floor === 0).reduce((s, c) => s + c.Pbot, 0);
   if (r.frame3d && !(Math.abs(base - applied) < 0.002 * applied)) issues.push(`สมดุล: แรงกระทำ ${(applied / 1000).toFixed(2)} ≠ แรงที่ฐาน 3D ${(base / 1000).toFixed(2)} ตัน`);
   // accumulated column loads: max(continuous, simple) reactions → never less than the weight, a little more is expected
@@ -90,7 +93,8 @@ for (let n = 1; n <= N; n++) {
       return Mx; };
     const Mmax = Math.max(...Array.from({ length: 201 }, (_, i) => M(sp.x0 + (L * i) / 200))), mine = sp.cont?.Mpos ?? sp.Mpos;
     // shear: the largest end reaction (full load) ≤ V of the envelope (shear at d may be smaller only in vAtD)
-    const Rl = (M(sp.x0 + 1e-4) - 0) / 1e-4, Rr = -(M(sp.x1) - M(sp.x1 - 1e-4)) / 1e-4, Vmine = sp.cont?.V ?? sp.V;
+    const atEnd = (x) => ln.loads.filter((l) => l.P !== undefined && Math.abs(l.at - x) < 1e-6).reduce((s, l) => s + l.P, 0), // a point load on the support goes into the end reaction
+      Rl = (M(sp.x0 + 1e-4) - 0) / 1e-4 + atEnd(sp.x0), Rr = -(M(sp.x1) - M(sp.x1 - 1e-4)) / 1e-4 + atEnd(sp.x1), Vmine = sp.cont?.V ?? sp.V;
     if (Math.abs(Math.max(Math.abs(Rl), Math.abs(Rr)) - Vmine) > Math.max(5, 0.01 * Vmine)) issues.push(`ช่วง ${sp.id}: V สถิตยศาสตร์ ${Math.max(Rl, Rr).toFixed(0)} ≠ โปรแกรม ${Vmine.toFixed(0)}`);
     // deflection by virtual work with the program's EI (dead ×3 + live, max over the span)
     if (sp.defl && ln.beamIn && sp.defl.method !== "branson") { // Branson deflections are checked independently in cli/audit-beam.mjs (37 cases) const EIat = (u) => { const k = ln.beamIn.x.findIndex((v, i) => i > 0 && u <= v + 1e-9); return ln.beamIn.EI[Math.max(0, k - 1)]; };
@@ -118,7 +122,7 @@ for (let n = 1; n <= N; n++) {
     nAs++; const As = (M * 100) / (c.fs * c.j * c.d); if (Math.abs(As - c.As) > 0.005 * As + 0.01) issues.push(`ช่วง ${sp.id} ${face}: As ${c.As.toFixed(3)} ≠ M/(fs·j·d) ${As.toFixed(3)}`);
   }
   // (3b) lateral: every combination's base reactions balance its loads (ΣRx = −ΣFx, ΣRz = D·W_D + L·W_L)
-  if (fr.lateral) { const lat = r.lateral; if (!lat) issues.push("เปิดแรงด้านข้างแต่ไม่มีผล"); else {
+  if (fr.lateral?.wind?.on || fr.lateral?.seismic?.on) { const lat = r.lateral; if (!lat) issues.push("เปิดแรงด้านข้างแต่ไม่มีผล"); else {
     const sumF = (key, d) => (lat.cases?.find((c) => c.key === key)?.F ?? []).reduce((s, f) => s + f[d], 0);
     const WL = r.frame3d.base.reduce((s, b) => s + b.R[2], 0), LL = applied - (r.frame3d.combos.find((c) => c.name === "D+L") ? 0 : 0);
     for (const cb of r.frame3d.combos ?? []) { const Rx = cb.base.reduce((s, b) => s + b.R[0], 0), Ry = cb.base.reduce((s, b) => s + b.R[1], 0);
