@@ -487,7 +487,9 @@ export default function FloorBoard({ floor, setFloor, an, types, wallTypes, wide
             const x0 = Math.min(st.a[0], st.b[0]), x1 = Math.max(st.a[0], st.b[0]), y0 = Math.min(st.a[1], st.b[1]), y1 = Math.max(st.a[1], st.b[1]);
             return (
               <g key={`su${i}`} onClick={onPickAbove ? (e) => { e.stopPropagation(); onPickAbove(i); } : undefined} style={{ cursor: onPickAbove ? "pointer" : undefined }}>
-                <rect x={x0} y={-y1} width={x1 - x0} height={y1 - y0} fill={dark ? "#0e938433" : "#0e938422"} stroke={ST_C} strokeWidth={1.5 * k} strokeDasharray={`${8 * k} ${5 * k}`} />
+                {/* only the outline and the label open the floor above — a click inside goes to the slab / beams under the stair (2026-12-24) */}
+                <rect x={x0} y={-y1} width={x1 - x0} height={y1 - y0} fill={dark ? "#0e938433" : "#0e938422"} stroke={ST_C} strokeWidth={1.5 * k} strokeDasharray={`${8 * k} ${5 * k}`} pointerEvents="stroke" />
+                <title>คลิกขอบหรือชื่อบันได = ไปชั้นที่เก็บบันได · คลิกด้านใน = เลือกพื้น/คานใต้บันได</title>
                 {txt([(x0 + x1) / 2, (y0 + y1) / 2], `บันได ${i + 1} ↑ ขึ้นไป ${aboveName}`, ST_C, 11, "middle", 600)}
               </g>);
           })}

@@ -1235,3 +1235,5 @@ when the minimum governs (r.AsProvLBoth / AsOkLSheet kept); steel needed for ben
 Roof posts: own weight goes into the load each post hands down (no loose post weight → "no column").
 Interior plates (2026-12-22): designOne applies the engineer's plate deflection limit (d.plateDefl L/240) like the wall plates (the frozen pointBeam
 checks L/360 only). Report stair table: 2R + T outside 0.60–0.65 is a recommendation note, not "ไม่ผ่าน" (law checks: riser / tread / width / opening).
+STAIR OVERLAY CLICK (2026-12-24, user "คลิกพื้นใต้บันไดแล้วเด้งไปบันไดชั้น 2"): FloorBoard stairsAbove rect pointerEvents="stroke" — only the dashed outline / label
+jumps to the floor above; a click inside selects the slab / beams under the stair.
