@@ -51,14 +51,14 @@ export class Dxf {
     this.e.push(`${this.head("LWPOLYLINE", l, color)}\n100\nAcDbPolyline\n90\n2\n70\n0\n10\n${f(x + dx * L)}\n20\n${f(y + dy * L)}\n40\n${f(w)}\n41\n0\n10\n${f(x)}\n20\n${f(y)}`);
   }
   // pattern hatch (AR-SAND / EARTH) of a polygon, no boundary drawn
-  hatch(pts, pat, l, color = 0) {
-    const H = HATCHES[pat], g = (v) => +v.toFixed(12);
-    this.e.push(`${this.head("HATCH", l, color)}\n100\nAcDbHatch\n10\n0\n20\n0\n30\n0\n210\n0\n220\n0\n230\n1\n2\n${pat}\n70\n0\n71\n0\n91\n1\n92\n2\n72\n0\n73\n1\n93\n${pts.length}${pts.map(([x, y]) => `\n10\n${f(x)}\n20\n${f(y)}`).join("")}\n97\n0\n75\n0\n76\n1\n52\n0\n41\n${H.scale}\n77\n0\n78\n${H.lines.length}${H.lines.map(([a, bx, by, ox, oy, ...ds]) => `\n53\n${a}\n43\n${g(bx)}\n44\n${g(by)}\n45\n${g(ox)}\n46\n${g(oy)}\n79\n${ds.length}${ds.map((v) => `\n49\n${g(v)}`).join("")}`).join("")}\n47\n0.001\n98\n0`);
+  hatch(pts, pat, l, color = 0) { // group order and flags exactly as AutoCAD writes them (92 = 7, 75 = 1, one seed point) — it refused a file with a looser record (2026-12-24)
+    const H = HATCHES[pat], g = (v) => { const t = v.toFixed(16).replace(/0+$/, ""); return t.endsWith(".") ? `${t}0` : t; }, cx = pts.reduce((a, q) => a + q[0], 0) / pts.length, cy = pts.reduce((a, q) => a + q[1], 0) / pts.length;
+    this.e.push(`${this.head("HATCH", l, color)}\n100\nAcDbHatch\n10\n0.0\n20\n0.0\n30\n0.0\n210\n0.0\n220\n0.0\n230\n1.0\n2\n${pat}\n70\n0\n71\n0\n91\n1\n92\n7\n72\n0\n73\n1\n93\n${pts.length}${pts.map(([x, y]) => `\n10\n${f(x)}\n20\n${f(y)}`).join("")}\n97\n0\n75\n1\n76\n1\n52\n0.0\n41\n${H.scale}\n77\n0\n78\n${H.lines.length}${H.lines.map(([a, bx, by, ox, oy, ...ds]) => `\n53\n${g(a)}\n43\n${g(bx)}\n44\n${g(by)}\n45\n${g(ox)}\n46\n${g(oy)}\n79\n${ds.length}${ds.map((v) => `\n49\n${g(v)}`).join("")}`).join("")}\n47\n0.0005\n98\n1\n10\n${f(cx)}\n20\n${f(cy)}`);
   }
-  // real LEADER entity (arrow at the first point), own dim style with a closed filled arrow
+  // real LEADER entity (arrow at the first point), own dim style with a closed filled arrow; only the groups AutoCAD itself writes
   leader(pts, l, color = 0) {
     this.dstyles.set("LEADER25", { th: 0.045, cd: 256, ce: 256, ct: 256, asz: 0.03 });
-    this.e.push(`${this.head("LEADER", l, color)}\n100\nAcDbLeader\n3\nLEADER25\n71\n1\n72\n0\n73\n3\n74\n1\n75\n0\n40\n0.045\n41\n0\n76\n${pts.length}${pts.map(([x, y]) => `\n10\n${f(x)}\n20\n${f(y)}\n30\n0`).join("")}\n77\n256\n210\n0\n220\n0\n230\n1\n211\n1\n221\n0\n231\n0\n212\n0\n222\n0\n232\n0\n213\n0\n223\n0\n233\n0`);
+    this.e.push(`${this.head("LEADER", l, color)}\n100\nAcDbLeader\n3\nLEADER25\n76\n${pts.length}${pts.map(([x, y]) => `\n10\n${f(x)}\n20\n${f(y)}\n30\n0.0`).join("")}`);
   }
   // h = text height (m); ha 0 left / 1 centre / 2 right, va 0 baseline / 1 bottom / 2 middle / 3 top
   text(x, y, h, s, l = "C-TEXT", ha = 0, va = 0, rot = 0, color = 0, at = null, wf = 1) {
@@ -99,7 +99,11 @@ export class Dxf {
     const dsts = [...this.dstyles].map(([n, o]) => { const z = { tsz: o.asz ? 0 : 0.28 * o.th, exo: 0.3 * o.th, exe: 0.6 * o.th, dle: 0.6 * o.th, gap: 0.28 * o.th };
       return `  0\nDIMSTYLE\n105\n${(this.h++).toString(16).toUpperCase()}\n330\n4\n100\nAcDbSymbolTableRecord\n100\nAcDbDimStyleTableRecord\n  2\n${n}\n 70\n0\n 40\n1.0\n 41\n${f(o.asz ?? z.tsz)}\n 42\n${f(z.exo)}\n 44\n${f(z.exe)}\n 46\n${f(z.dle)}\n140\n${f(o.th)}\n142\n${f(z.tsz)}\n147\n${f(z.gap)}\n 73\n0\n 74\n0\n 77\n1\n 78\n0\n176\n${o.cd}\n177\n${o.ce}\n178\n${o.ct}\n271\n2\n277\n2\n278\n46\n279\n2\n340\n3A\n`; }).join("");
     const lts = EXTRA_LTYPES.map(([n, desc, pat]) => `  0\nLTYPE\n  5\n${(this.h++).toString(16).toUpperCase()}\n330\n2\n100\nAcDbSymbolTableRecord\n100\nAcDbLinetypeTableRecord\n  2\n${n}\n 70\n0\n  3\n${desc}\n 72\n65\n 73\n${pat.length}\n 40\n${f(pat.reduce((a, v) => a + Math.abs(v), 0))}${pat.map((v) => `\n 49\n${f(v)}\n 74\n0`).join("")}\n`).join("");
-    return DXF2010.replace(/(\n  2\nLTYPE\n  5\n2\n330\n0\n100\nAcDbSymbolTable\n 70\n)(\d+)/, (_, a, n) => `${a}${+n + EXTRA_LTYPES.length}`)
+    // opening view = the drawing (the skeleton's view is 1000 units high → the sheets were a dot on a black screen, 2026-12-24)
+    const vx = [], vy = []; for (const e of this.e) { if (!/^0\n(LINE|LWPOLYLINE)\n/.test(e)) continue; for (const m of e.matchAll(/\n10\n(-?[\d.]+)\n20\n(-?[\d.]+)/g)) { vx.push(+m[1]); vy.push(+m[2]); } }
+    const mm = (a) => a.reduce(([p, q], v) => [Math.min(p, v), Math.max(q, v)], [Infinity, -Infinity]), [ax, bx] = vx.length ? mm(vx) : [0, 10], [ay, by] = vy.length ? mm(vy) : [0, 10], vh = Math.max(by - ay, (bx - ax) / 1.8, 1) * 1.08;
+    const sk = DXF2010.replace(/(\nVPORT\n[\s\S]*?\n\s*2\n\*Active[\s\S]*?\n\s*12\n)[^\n]+(\n\s*22\n)[^\n]+([\s\S]*?\n\s*40\n)[^\n]+/, (_, a, b, c) => `${a}${f((ax + bx) / 2)}${b}${f((ay + by) / 2)}${c}${f(vh)}`);
+    return sk.replace(/(\n  2\nLTYPE\n  5\n2\n330\n0\n100\nAcDbSymbolTable\n 70\n)(\d+)/, (_, a, n) => `${a}${+n + EXTRA_LTYPES.length}`)
       .replace(/(  0\nENDTAB\n  0\nTABLE\n  2\nLAYER)/, `${lts}$1`)
       .replace(/(\n  2\nBLOCK_RECORD\n  5\n9\n330\n0\n100\nAcDbSymbolTable\n 70\n)(\d+)/, (_, a, n) => `${a}${+n + this.brec.length}`)
       .replace("  0\nENDTAB\n  0\nENDSEC\n  0\nSECTION\n  2\nBLOCKS", `${this.brec.join("")}  0\nENDTAB\n  0\nENDSEC\n  0\nSECTION\n  2\nBLOCKS`)
