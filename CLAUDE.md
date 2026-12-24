@@ -1249,3 +1249,6 @@ closed polylines, "+0.00 ม." / "ระดับดินเดิม", texts a
 mat (เหล็กตะแกรง) on the pile head + basket (เหล็กตะกร้อ) over it; all others keep the mat at the cover (design d). "5+5 DB 12" = X + Y counts. Items carry `dl` = the user's layers (Layer1 / 2 / 3 / 7,
 สัญลักษณ์, TEXT; colour by layer; added to the file only when used). New Dxf entities: hatch (AR-SAND / EARTH patterns), leader (real LEADER, dim style LEADER25). svgBox = wider box for the web font.
 Combined footing: same layers, old layout. Plan sheet 1:100 unchanged. Drawing only. footingdxf-check updated.
+DXF REFUSED BY AUTOCAD (2026-12-24, "Press ENTER to continue" on a black screen; ezdxf audit had said 0 errors): the first HATCH / LEADER records were looser than AutoCAD's own. Rewritten like
+the user's file (HATCH 92 = 7, 75 = 1, 47, one seed point; LEADER only 3 / 76 / vertices) + opening view fitted (VPORT 12 / 22 / 40) → user confirmed the file opens, incl. the DIMENSION entities.
+New entity types: copy the group order from an AutoCAD-written file; ezdxf audit is not proof. The exact bad group was not isolated.
