@@ -1252,3 +1252,5 @@ Combined footing: same layers, old layout. Plan sheet 1:100 unchanged. Drawing o
 DXF REFUSED BY AUTOCAD (2026-12-24, "Press ENTER to continue" on a black screen; ezdxf audit had said 0 errors): the first HATCH / LEADER records were looser than AutoCAD's own. Rewritten like
 the user's file (HATCH 92 = 7, 75 = 1, 47, one seed point; LEADER only 3 / 76 / vertices) + opening view fitted (VPORT 12 / 22 / 40) → user confirmed the file opens, incl. the DIMENSION entities.
 New entity types: copy the group order from an AutoCAD-written file; ezdxf audit is not proof. The exact bad group was not isolated.
+OPEN DAMAGED PROJECT FILES (2026-12-26, third time the user's บุญมี file came without " and :): src/repairProject.js parseProject — JSON fails AND the text has no " but starts `{ app StructCalc` → rebuilt
+line by line, green notice "ซ่อมให้แล้ว … บันทึกเป็นไฟล์ใหม่", project left dirty; any other damage still gives the error. fixPicks also covers design.truss / trussSys. cli/repair-check.mjs (round trip on every project file). A new text field that can hold a pure number → add its name to TEXT there.

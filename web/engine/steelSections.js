@@ -150,5 +150,5 @@ export function fixPicks(d) {
   if (!d) return d;
   const map = (o) => o && Object.fromEntries(Object.entries(o).map(([k, v]) => [k, fixPick(v)]));
   return { ...d, ...(d.pick ? { pick: map(d.pick) } : {}), ...(d.memberPick ? { memberPick: map(d.memberPick) } : {}),
-    ...(d.plateTypes ? { plateTypes: d.plateTypes.map((t) => ({ ...t, pick: fixPick(t.pick) })) } : {}) };
+    ...(d.truss ? { truss: map(d.truss) } : {}), ...(d.trussSys ? { trussSys: map(d.trussSys) } : {}), ...(d.plateTypes ? { plateTypes: d.plateTypes.map((t) => ({ ...t, pick: fixPick(t.pick) })) } : {}) };
 }

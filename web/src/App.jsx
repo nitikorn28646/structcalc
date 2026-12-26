@@ -1,5 +1,6 @@
 ﻿import { saveFile, warmDownloads } from "./saveFile.js";
 import { fixPicks } from "../engine/steelSections.js";
+import { parseProject } from "./repairProject.js";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Box, Building2, Calculator, Moon, Sun, Columns3, Download, FileDown, FilePlus2, FolderOpen, Footprints, House, Landmark, Layers, Menu, RectangleHorizontal, Save,
   Ruler, Square, Wrench, X } from "lucide-react";
@@ -470,8 +471,8 @@ export default function App() {
   };
   const openProject = async (file) => {
     try {
+      const { data: d, repaired } = parseProject(await file.text()); // a file that lost its " and : is rebuilt
       if (!window.__projectLoading) snapshot();
-      const d = JSON.parse(await file.text());
       if (d.app !== "StructCalc") throw new Error("ไม่ใช่ไฟล์โครงการ StructCalc");
       if (d.beam) replaceSt({ ...DEFAULT_STATE, ...d.beam, project: { ...DEFAULT_STATE.project, ...d.beam.project } });
       if (d.slab) setSlabState(d.slab);
@@ -480,7 +481,7 @@ export default function App() {
       if (d.footing) setFootingState(d.footing);
       if (d.frame?.floors || d.frame?.floor) { const f = mergeFrame(d.frame); setFrameState(f); try { localStorage.setItem("structcalc.frame", JSON.stringify(f)); } catch { /* ignore */ } }
       if (d.roof?.pts) { const r = mergeRoof(d.roof); setRoofState(r); try { localStorage.setItem("structcalc.roof", JSON.stringify(r)); } catch { /* ignore */ } }
-      setNotice({ ok: true, text: `เปิด ${file.name} แล้ว` }); setDirty(false);
+      setNotice({ ok: true, text: repaired ? `เปิด ${file.name} แล้ว — ไฟล์นี้เสีย (เครื่องหมาย " และ : หาย) โปรแกรมซ่อมให้แล้ว ให้กด "บันทึก" เป็นไฟล์ใหม่` : `เปิด ${file.name} แล้ว` }); setDirty(repaired);
     } catch (e) { setNotice({ ok: false, text: `เปิดไฟล์ไม่ได้: ${e.message}` }); }
     setTimeout(() => setNotice(null), 4000);
   };
